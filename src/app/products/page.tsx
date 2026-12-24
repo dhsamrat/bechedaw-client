@@ -13,6 +13,7 @@ import {
   Package,
   X,
 } from "lucide-react";
+import { products } from "@/constants/products";
 
 const categories = [
   "All Categories",
@@ -23,89 +24,6 @@ const categories = [
   "Vehicles",
   "Books",
   "Sports",
-];
-
-const products = [
-  {
-    id: 1,
-    name: "Apple iPhone 13 Pro",
-    price: 52000,
-    oldPrice: 65000,
-    category: "Mobile Phones",
-    condition: "Used - Like New",
-    location: "Chattogram",
-    image: "https://images.unsplash.com/photo-1632633173522-6baad8a0b4b2?w=700",
-  },
-  {
-    id: 2,
-    name: "MacBook Air M2",
-    price: 85000,
-    oldPrice: 95000,
-    category: "Electronics",
-    condition: "Used - Excellent",
-    location: "Dhaka",
-    image: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=700",
-  },
-  {
-    id: 3,
-    name: "Modern Casual Sneakers",
-    price: 1800,
-    oldPrice: 2500,
-    category: "Fashion",
-    condition: "Brand New",
-    location: "Chattogram",
-    image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=700",
-  },
-  {
-    id: 4,
-    name: "Comfortable Living Room Sofa",
-    price: 18500,
-    oldPrice: 22000,
-    category: "Home & Living",
-    condition: "Used - Good",
-    location: "Sylhet",
-    image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=700",
-  },
-  {
-    id: 5,
-    name: "Canon EOS DSLR Camera",
-    price: 38000,
-    oldPrice: 45000,
-    category: "Electronics",
-    condition: "Used - Like New",
-    location: "Dhaka",
-    image: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=700",
-  },
-  {
-    id: 6,
-    name: "Mountain Bicycle",
-    price: 12500,
-    oldPrice: 15000,
-    category: "Sports",
-    condition: "Used - Good",
-    location: "Chattogram",
-    image: "https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=700",
-  },
-  {
-    id: 7,
-    name: "Classic Wrist Watch",
-    price: 3200,
-    oldPrice: 4000,
-    category: "Fashion",
-    condition: "Brand New",
-    location: "Rajshahi",
-    image: "https://images.unsplash.com/photo-1524592094714-0f0654e20314?w=700",
-  },
-  {
-    id: 8,
-    name: "Programming Books Bundle",
-    price: 1500,
-    oldPrice: 2000,
-    category: "Books",
-    condition: "Used - Good",
-    location: "Dhaka",
-    image: "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=700",
-  },
 ];
 
 export default function ProductsPage() {
