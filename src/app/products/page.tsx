@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -34,6 +34,23 @@ export default function ProductsPage() {
   const [maxPrice, setMaxPrice] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [favorites, setFavorites] = useState<number[]>([]);
+
+  useEffect(() => {
+  const timer = window.setTimeout(() => {
+    const savedWishlist = localStorage.getItem("bechedaw-wishlist");
+
+    if (savedWishlist) {
+      try {
+        const savedIds: number[] = JSON.parse(savedWishlist);
+        setFavorites(savedIds);
+      } catch {
+        localStorage.removeItem("bechedaw-wishlist");
+      }
+    }
+  }, 0);
+
+  return () => window.clearTimeout(timer);
+}, []);
 
   const filteredProducts = useMemo(() => {
     let result = products.filter((product) => {
@@ -71,13 +88,17 @@ export default function ProductsPage() {
   }, [search, category, sort, minPrice, maxPrice]);
 
   const toggleFavorite = (id: number) => {
-    setFavorites((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id],
-    );
-  };
+  const updatedFavorites = favorites.includes(id)
+    ? favorites.filter((item) => item !== id)
+    : [...favorites, id];
 
+  setFavorites(updatedFavorites);
+
+  localStorage.setItem(
+    "bechedaw-wishlist",
+    JSON.stringify(updatedFavorites),
+  );
+};
   const clearFilters = () => {
     setSearch("");
     setCategory("All Categories");
