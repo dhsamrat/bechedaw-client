@@ -16,6 +16,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [role, setRole] = useState<"user" | "seller">("user");
 
   const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -38,6 +39,7 @@ export default function RegisterPage() {
         name,
         email,
         password,
+        role,
       });
 
       if (error) {
@@ -77,7 +79,48 @@ export default function RegisterPage() {
 
         <form onSubmit={handleRegister} className="space-y-5">
           <div>
-            <label htmlFor="name" className="mb-2 block text-sm font-medium text-slate-700">
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Account Type
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setRole("user")}
+                className={`rounded-lg border p-3 font-medium transition ${
+                  role === "user"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                    : "border-slate-200 text-slate-600"
+                }`}
+              >
+                Buy Products
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRole("seller")}
+                className={`rounded-lg border p-3 font-medium transition ${
+                  role === "seller"
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                    : "border-slate-200 text-slate-600"
+                }`}
+              >
+                Sell Products
+              </button>
+            </div>
+
+            <p className="mt-2 text-xs text-slate-500">
+              {role === "user"
+                ? "Create an account to explore and buy products."
+                : "Your seller account will require admin approval."}
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="name"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
               Full Name
             </label>
             <input
@@ -92,7 +135,10 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
               Email Address
             </label>
             <input
@@ -107,7 +153,10 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-2 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
               Password
             </label>
             <input
@@ -123,7 +172,10 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label htmlFor="confirmPassword" className="mb-2 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="confirmPassword"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
               Confirm Password
             </label>
             <input
