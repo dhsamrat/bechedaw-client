@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   ArrowLeft,
@@ -14,6 +15,8 @@ import {
   Truck,
   Package,
   Tag,
+  X,
+  Loader2,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import type { Product } from "@/constants/products";
@@ -22,31 +25,48 @@ interface ProductDetailsClientProps {
   product: Product;
 }
 
+interface ShippingAddress {
+  fullName: string;
+  phone: string;
+  address: string;
+  city: string;
+}
+
 export default function ProductDetailsClient({
   product,
 }: ProductDetailsClientProps) {
+  const router = useRouter();
   const { data: session } = useSession();
+
   const [isFavorite, setIsFavorite] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
- 
-  // Check whether product exists in wishlist
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+
+  const [shippingAddress, setShippingAddress] =
+    useState<ShippingAddress>({
+      fullName: "",
+      phone: "",
+      address: "",
+      city: "",
+    });
+
+  const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+  // Load wishlist
   useEffect(() => {
-    if (!session?.user) {
-      return;
-    }
+    if (!session?.user) return;
 
     let cancelled = false;
 
     const fetchWishlist = async () => {
       try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist`,
-          {
-            credentials: "include",
-            cache: "no-store",
-          },
-        );
+        const response = await fetch(`${API_URL}/api/wishlist`, {
+          credentials: "include",
+          cache: "no-store",
+        });
 
         if (!response.ok) return;
 
@@ -59,9 +79,7 @@ export default function ProductDetailsClient({
             String(item._id) === String(product.id),
         );
 
-        if (!cancelled) {
-          setIsFavorite(exists);
-        }
+        if (!cancelled) setIsFavorite(exists);
       } catch (error) {
         console.error("Failed to load wishlist:", error);
       }
@@ -72,13 +90,13 @@ export default function ProductDetailsClient({
     return () => {
       cancelled = true;
     };
-  }, [product.id, session?.user]);
-
+  }, [product.id, session?.user, API_URL]);
 
   // Toggle wishlist
   const toggleFavorite = async () => {
     if (!session?.user) {
       toast.error("Please login to use your wishlist.");
+      router.push("/login");
       return;
     }
 
@@ -93,7 +111,7 @@ export default function ProductDetailsClient({
 
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist/${product.id}`,
+        `${API_URL}/api/wishlist/${product.id}`,
         {
           method: isFavorite ? "DELETE" : "POST",
           credentials: "include",
@@ -122,6 +140,84 @@ export default function ProductDetailsClient({
     } finally {
       setWishlistLoading(false);
     }
+  };
+
+  // Open order form
+  const handleBuyNow = () => {
+    if (!session?.user) {
+      toast.error("Please login before placing an order.");
+      router.push("/login");
+      return;
+    }
+
+    if (!["user", "seller"].includes(session.user.role)) {
+      toast.error("Administrators cannot place orders.");
+      return;
+    }
+
+    if (session.user.role === "seller" &&
+        session.user.sellerStatus !== "approved") {
+      toast.error("Your seller account must be approved before purchasing.");
+      return;
+    }
+
+    setShowOrderForm(true);
+  };
+
+  // Create order
+  const handleCreateOrder = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+
+    if (orderLoading) return;
+
+    setOrderLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/orders`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          productId: String(product.id),
+          quantity,
+          shippingAddress,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to create order.");
+      }
+
+      toast.success("Order placed successfully!");
+
+      setShowOrderForm(false);
+      router.push("/dashboard/orders");
+      router.refresh();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
+      );
+    } finally {
+      setOrderLoading(false);
+    }
+  };
+
+  const updateShippingAddress = (
+    field: keyof ShippingAddress,
+    value: string,
+  ) => {
+    setShippingAddress((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
   };
 
   return (
@@ -209,7 +305,6 @@ export default function ProductDetailsClient({
 
             <div className="my-8 border-t border-slate-200" />
 
-            {/* Description */}
             <h2 className="text-lg font-bold text-slate-900">
               Product Description
             </h2>
@@ -260,9 +355,7 @@ export default function ProductDetailsClient({
             {/* Action Buttons */}
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <button
-                onClick={() =>
-                  toast("Order functionality will be connected soon.")
-                }
+                onClick={handleBuyNow}
                 className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 text-sm font-bold text-white transition hover:bg-emerald-700"
               >
                 <ShoppingBag size={19} />
@@ -308,6 +401,169 @@ export default function ProductDetailsClient({
           </div>
         </div>
       </section>
+
+      {/* Shipping Form Modal */}
+      {showOrderForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4">
+          <div className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 p-5">
+              <div>
+                <h2 className="text-xl font-extrabold text-slate-900">
+                  Shipping Information
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Enter your delivery details to place the order.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowOrderForm(false)}
+                disabled={orderLoading}
+                className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100"
+                aria-label="Close order form"
+              >
+                <X size={21} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrder} className="space-y-4 p-5">
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Full Name
+                </label>
+                <input
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={shippingAddress.fullName}
+                  onChange={(event) =>
+                    updateShippingAddress("fullName", event.target.value)
+                  }
+                  placeholder="Enter your full name"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Phone Number
+                </label>
+                <input
+                  required
+                  minLength={8}
+                  maxLength={20}
+                  type="tel"
+                  value={shippingAddress.phone}
+                  onChange={(event) =>
+                    updateShippingAddress("phone", event.target.value)
+                  }
+                  placeholder="01XXXXXXXXX"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Delivery Address
+                </label>
+                <textarea
+                  required
+                  minLength={5}
+                  maxLength={300}
+                  rows={3}
+                  value={shippingAddress.address}
+                  onChange={(event) =>
+                    updateShippingAddress("address", event.target.value)
+                  }
+                  placeholder="House, road, area..."
+                  className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  City
+                </label>
+                <input
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={shippingAddress.city}
+                  onChange={(event) =>
+                    updateShippingAddress("city", event.target.value)
+                  }
+                  placeholder="Enter your city"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Quantity
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={10}
+                  value={quantity}
+                  onChange={(event) =>
+                    setQuantity(
+                      Math.min(10, Math.max(1, Number(event.target.value) || 1)),
+                    )
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+
+              <div className="rounded-xl bg-emerald-50 p-4">
+                <div className="flex items-center justify-between text-sm text-slate-600">
+                  <span>Unit Price</span>
+                  <span>৳{product.price.toLocaleString("en-BD")}</span>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between text-sm text-slate-600">
+                  <span>Quantity</span>
+                  <span>{quantity}</span>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-emerald-200 pt-3">
+                  <span className="font-bold text-slate-900">
+                    Total Amount
+                  </span>
+                  <span className="text-xl font-extrabold text-emerald-700">
+                    ৳{(product.price * quantity).toLocaleString("en-BD")}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs leading-5 text-slate-500">
+                This step creates an unpaid order. Payment will be completed
+                through the payment gateway in the next stage.
+              </p>
+
+              <button
+                type="submit"
+                disabled={orderLoading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {orderLoading ? (
+                  <>
+                    <Loader2 size={19} className="animate-spin" />
+                    Placing Order...
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag size={19} />
+                    Confirm Order
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
