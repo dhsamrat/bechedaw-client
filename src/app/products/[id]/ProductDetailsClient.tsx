@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import {
   ArrowLeft,
   MapPin,
@@ -14,6 +15,7 @@ import {
   Package,
   Tag,
 } from "lucide-react";
+import { useSession } from "@/lib/auth-client";
 import type { Product } from "@/constants/products";
 
 interface ProductDetailsClientProps {
@@ -23,7 +25,104 @@ interface ProductDetailsClientProps {
 export default function ProductDetailsClient({
   product,
 }: ProductDetailsClientProps) {
+  const { data: session } = useSession();
   const [isFavorite, setIsFavorite] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+
+ 
+  // Check whether product exists in wishlist
+  useEffect(() => {
+    if (!session?.user) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchWishlist = async () => {
+      try {
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist`,
+          {
+            credentials: "include",
+            cache: "no-store",
+          },
+        );
+
+        if (!response.ok) return;
+
+        const result = await response.json();
+
+        if (!result.success || cancelled) return;
+
+        const exists = result.data.some(
+          (item: { _id: string }) =>
+            String(item._id) === String(product.id),
+        );
+
+        if (!cancelled) {
+          setIsFavorite(exists);
+        }
+      } catch (error) {
+        console.error("Failed to load wishlist:", error);
+      }
+    };
+
+    fetchWishlist();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [product.id, session?.user]);
+
+
+  // Toggle wishlist
+  const toggleFavorite = async () => {
+    if (!session?.user) {
+      toast.error("Please login to use your wishlist.");
+      return;
+    }
+
+    if (session.user.role !== "user") {
+      toast.error("Only buyers can use the wishlist.");
+      return;
+    }
+
+    if (wishlistLoading) return;
+
+    setWishlistLoading(true);
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist/${product.id}`,
+        {
+          method: isFavorite ? "DELETE" : "POST",
+          credentials: "include",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Wishlist update failed.");
+      }
+
+      setIsFavorite(!isFavorite);
+
+      toast.success(
+        isFavorite
+          ? "Removed from wishlist."
+          : "Added to wishlist.",
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
+      );
+    } finally {
+      setWishlistLoading(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -70,9 +169,10 @@ export default function ProductDetailsClient({
               </span>
 
               <button
-                onClick={() => setIsFavorite(!isFavorite)}
+                onClick={toggleFavorite}
+                disabled={wishlistLoading}
                 aria-label="Toggle wishlist"
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:text-rose-500"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Heart
                   size={21}
@@ -161,7 +261,7 @@ export default function ProductDetailsClient({
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <button
                 onClick={() =>
-                  alert("Order functionality will be connected soon.")
+                  toast("Order functionality will be connected soon.")
                 }
                 className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 text-sm font-bold text-white transition hover:bg-emerald-700"
               >
@@ -171,7 +271,7 @@ export default function ProductDetailsClient({
 
               <button
                 onClick={() =>
-                  alert("Seller contact functionality will be connected soon.")
+                  toast("Seller contact functionality will be connected soon.")
                 }
                 className="flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-4 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50"
               >
