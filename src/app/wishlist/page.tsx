@@ -5,50 +5,98 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Heart, ShoppingBag, Trash2 } from "lucide-react";
-import { products, type Product } from "@/constants/products";
+import type { Product } from "@/constants/products";
 
 export default function WishlistPage() {
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const [loaded, setLoaded] = useState(false);
 
- useEffect(() => {
-  const timer = window.setTimeout(() => {
-    const savedWishlist = localStorage.getItem("bechedaw-wishlist");
-
-    if (savedWishlist) {
+  // Load wishlist from MongoDB
+  useEffect(() => {
+    const fetchWishlist = async () => {
       try {
-        const savedIds: number[] = JSON.parse(savedWishlist);
-
-        setWishlist(
-          products.filter((product) => savedIds.includes(product.id)),
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist`,
+          {
+            credentials: "include",
+            cache: "no-store",
+          },
         );
-      } catch {
-        localStorage.removeItem("bechedaw-wishlist");
+
+        if (!response.ok) {
+          throw new Error("Failed to load wishlist.");
+        }
+
+        const result = await response.json();
+
+        if (!result.success) {
+          throw new Error(
+            result.message || "Failed to load wishlist.",
+          );
+        }
+
+        const products: Product[] = result.data.map(
+          (product: Product) => ({
+            ...product,
+            id: String(product._id),
+          }),
+        );
+
+        setWishlist(products);
+      } catch (error) {
+        console.error("Wishlist loading failed:", error);
+      } finally {
+        setLoaded(true);
       }
+    };
+
+    fetchWishlist();
+  }, []);
+
+  // Remove product from MongoDB wishlist
+  const removeFromWishlist = async (
+    productId: string | number,
+  ) => {
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist/${productId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to remove product.",
+        );
+      }
+
+      setWishlist((previous) =>
+        previous.filter(
+          (product) =>
+            String(product.id) !== String(productId),
+        ),
+      );
+    } catch (error) {
+      console.error("Wishlist removal failed:", error);
+
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
+      );
     }
-
-    setLoaded(true);
-  }, 0);
-
-  return () => window.clearTimeout(timer);
-}, []);
-  const removeFromWishlist = (productId: number) => {
-    const updatedWishlist = wishlist.filter(
-      (product) => product.id !== productId,
-    );
-
-    setWishlist(updatedWishlist);
-
-    localStorage.setItem(
-      "bechedaw-wishlist",
-      JSON.stringify(updatedWishlist.map((product) => product.id)),
-    );
   };
 
   if (!loaded) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-slate-500">Loading your wishlist...</p>
+        <p className="text-slate-500">
+          Loading your wishlist...
+        </p>
       </div>
     );
   }
@@ -59,6 +107,7 @@ export default function WishlistPage() {
         <div className="mb-10">
           <div className="mb-3 flex items-center gap-3">
             <Heart className="h-8 w-8 fill-emerald-600 text-emerald-600" />
+
             <h1 className="text-3xl font-bold text-slate-900">
               My Wishlist
             </h1>
@@ -128,7 +177,9 @@ export default function WishlistPage() {
                     </p>
 
                     <button
-                      onClick={() => removeFromWishlist(product.id)}
+                      onClick={() =>
+                        removeFromWishlist(product.id)
+                      }
                       className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
                     >
                       <Trash2 className="h-4 w-4" />

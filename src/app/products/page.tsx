@@ -13,8 +13,7 @@ import {
   Package,
   X,
 } from "lucide-react";
-import { products } from "@/constants/products";
-
+import type { Product } from "@/constants/products";
 const categories = [
   "All Categories",
   "Electronics",
@@ -27,33 +26,90 @@ const categories = [
 ];
 
 export default function ProductsPage() {
+  const [marketplaceProducts, setMarketplaceProducts] =
+    useState<Product[]>([]);
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Categories");
   const [sort, setSort] = useState("default");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [showFilters, setShowFilters] = useState(false);
-  const [favorites, setFavorites] = useState<number[]>([]);
+ const [favorites, setFavorites] = useState<(string | number)[]>([]);
 
-  useEffect(() => {
-  const timer = window.setTimeout(() => {
-    const savedWishlist = localStorage.getItem("bechedaw-wishlist");
+useEffect(() => {
+    
+  const fetchProducts = async () => {
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/products`,
+        {
+          cache: "no-store",
+        },
 
-    if (savedWishlist) {
-      try {
-        const savedIds: number[] = JSON.parse(savedWishlist);
-        setFavorites(savedIds);
-      } catch {
-        localStorage.removeItem("bechedaw-wishlist");
+        
+      );
+
+      
+
+      const result = (await response.json()) as {
+        success: boolean;
+        message?: string;
+        data: Array<Omit<Product, "id"> & { _id: string }>;
+      };
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to load products.");
       }
-    }
-  }, 0);
 
-  return () => window.clearTimeout(timer);
+      const fetchedProducts: Product[] = result.data.map((product) => ({
+        ...product,
+        id: product._id,
+      }));
+
+      setMarketplaceProducts(fetchedProducts);
+    } catch (error) {
+      console.error("Failed to fetch products:", error);
+    }
+  };
+
+  fetchProducts();
 }, []);
 
+useEffect(() => {
+  const fetchWishlist = async () => {
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist`,
+        {
+          credentials: "include",
+          cache: "no-store",
+        },
+      );
+
+      if (!response.ok) return;
+
+      const result = await response.json();
+
+      if (!result.success) return;
+
+      const wishlistIds = result.data.map(
+        (product: Product) => String(product._id),
+      );
+
+      setFavorites(wishlistIds);
+    } catch (error) {
+      console.error("Failed to load wishlist:", error);
+    }
+  };
+
+  fetchWishlist();
+}, []);
+
+  
+
   const filteredProducts = useMemo(() => {
-    let result = products.filter((product) => {
+    let result = marketplaceProducts.filter((product: Product) => {
       const matchesSearch =
         product.name.toLowerCase().includes(search.toLowerCase()) ||
         product.category.toLowerCase().includes(search.toLowerCase());
@@ -85,19 +141,42 @@ export default function ProductsPage() {
     }
 
     return result;
-  }, [search, category, sort, minPrice, maxPrice]);
+  }, [marketplaceProducts, search, category, sort, minPrice, maxPrice]);
 
-  const toggleFavorite = (id: number) => {
-  const updatedFavorites = favorites.includes(id)
-    ? favorites.filter((item) => item !== id)
-    : [...favorites, id];
-
-  setFavorites(updatedFavorites);
-
-  localStorage.setItem(
-    "bechedaw-wishlist",
-    JSON.stringify(updatedFavorites),
+const toggleFavorite = async (id: string | number) => {
+  const productId = String(id);
+  const isFavorite = favorites.some(
+    (item) => String(item) === productId,
   );
+
+  try {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/api/wishlist/${productId}`,
+      {
+        method: isFavorite ? "DELETE" : "POST",
+        credentials: "include",
+      },
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Wishlist update failed.");
+    }
+
+    setFavorites((previous) =>
+      isFavorite
+        ? previous.filter((item) => String(item) !== productId)
+        : [...previous, productId],
+    );
+  } catch (error) {
+    console.error("Wishlist update failed:", error);
+    alert(
+      error instanceof Error
+        ? error.message
+        : "Something went wrong.",
+    );
+  }
 };
   const clearFilters = () => {
     setSearch("");
