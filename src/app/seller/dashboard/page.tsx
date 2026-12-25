@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Store,
   Package,
@@ -20,36 +21,20 @@ import {
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
-const stats = [
-  {
-    title: "Total Products",
-    value: "0",
-    description: "Products you have listed",
-    icon: Package,
-    color: "bg-blue-50 text-blue-600",
-  },
-  {
-    title: "Active Listings",
-    value: "0",
-    description: "Currently available products",
-    icon: Store,
-    color: "bg-emerald-50 text-emerald-600",
-  },
-  {
-    title: "Total Orders",
-    value: "0",
-    description: "Orders received from buyers",
-    icon: ShoppingBag,
-    color: "bg-purple-50 text-purple-600",
-  },
-  {
-    title: "Total Earnings",
-    value: "৳0",
-    description: "Your marketplace earnings",
-    icon: DollarSign,
-    color: "bg-amber-50 text-amber-600",
-  },
-];
+interface SellerProduct {
+  _id: string;
+  name: string;
+  price: number;
+  oldPrice: number;
+  category: string;
+  condition: string;
+  location: string;
+  image: string;
+  description: string;
+  status: "pending" | "approved" | "rejected";
+  isActive: boolean;
+  createdAt?: string;
+}
 
 export default function SellerDashboard() {
   const router = useRouter();
@@ -57,6 +42,11 @@ export default function SellerDashboard() {
 
   const user = session?.user;
 
+  const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState("");
+
+  // Authentication and role protection
   useEffect(() => {
     if (isPending) return;
 
@@ -69,6 +59,60 @@ export default function SellerDashboard() {
       router.replace("/");
     }
   }, [isPending, user, router]);
+
+  // Fetch seller's own products
+  useEffect(() => {
+    if (isPending || !user || user.role !== "seller") return;
+
+    if (user.sellerStatus !== "approved") return;
+
+    let cancelled = false;
+
+    const fetchMyProducts = async () => {
+      try {
+        setProductsLoading(true);
+        setProductsError("");
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/products/my-products`,
+          {
+            credentials: "include",
+            cache: "no-store",
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Failed to load products.");
+        }
+
+        if (!cancelled) {
+          setProducts(
+            Array.isArray(result.data) ? result.data : [],
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setProductsError(
+            error instanceof Error
+              ? error.message
+              : "Something went wrong.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProductsLoading(false);
+        }
+      }
+    };
+
+    fetchMyProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, user]);
 
   if (isPending || !user || user.role !== "seller") {
     return (
@@ -94,13 +138,15 @@ export default function SellerDashboard() {
     },
     rejected: {
       label: "Rejected",
-      description: "Your seller application was rejected. Please contact support.",
+      description:
+        "Your seller application was rejected. Please contact support.",
       icon: XCircle,
       color: "bg-red-50 text-red-700 border-red-200",
     },
     pending: {
       label: "Pending Approval",
-      description: "Your seller application is waiting for admin approval.",
+      description:
+        "Your seller application is waiting for admin approval.",
       icon: Clock,
       color: "bg-amber-50 text-amber-700 border-amber-200",
     },
@@ -111,6 +157,71 @@ export default function SellerDashboard() {
     statusInfo.pending;
 
   const StatusIcon = currentStatus.icon;
+
+  // Dynamic statistics
+  const activeProducts = products.filter(
+    (product) => product.status === "approved" && product.isActive,
+  ).length;
+
+  const stats = [
+    {
+      title: "Total Products",
+      value: String(products.length),
+      description: "Products you have listed",
+      icon: Package,
+      color: "bg-blue-50 text-blue-600",
+    },
+    {
+      title: "Active Listings",
+      value: String(activeProducts),
+      description: "Currently available products",
+      icon: Store,
+      color: "bg-emerald-50 text-emerald-600",
+    },
+    {
+      title: "Total Orders",
+      value: "0",
+      description: "Orders received from buyers",
+      icon: ShoppingBag,
+      color: "bg-purple-50 text-purple-600",
+    },
+    {
+      title: "Total Earnings",
+      value: "৳0",
+      description: "Your marketplace earnings",
+      icon: DollarSign,
+      color: "bg-amber-50 text-amber-600",
+    },
+  ];
+
+  // Product approval and activation status
+  const getProductStatus = (product: SellerProduct) => {
+    if (product.status === "pending") {
+      return {
+        label: "Pending Approval",
+        className: "bg-amber-50 text-amber-700",
+      };
+    }
+
+    if (product.status === "rejected") {
+      return {
+        label: "Rejected",
+        className: "bg-red-50 text-red-700",
+      };
+    }
+
+    if (product.status === "approved" && !product.isActive) {
+      return {
+        label: "Inactive",
+        className: "bg-slate-100 text-slate-600",
+      };
+    }
+
+    return {
+      label: "Approved & Active",
+      className: "bg-emerald-50 text-emerald-700",
+    };
+  };
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -168,17 +279,19 @@ export default function SellerDashboard() {
           </div>
         </section>
 
-        {/* Approval Status */}
+        {/* Seller Approval Status */}
         <section
           className={`mb-10 rounded-2xl border p-5 ${currentStatus.color}`}
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
               <StatusIcon size={25} />
+
               <div>
                 <h2 className="font-bold">
                   Seller Status: {currentStatus.label}
                 </h2>
+
                 <p className="mt-1 text-sm opacity-90">
                   {currentStatus.description}
                 </p>
@@ -187,12 +300,13 @@ export default function SellerDashboard() {
           </div>
         </section>
 
-        {/* Statistics */}
+        {/* Business Statistics */}
         <section className="mb-10">
           <div className="mb-5">
             <h2 className="text-xl font-bold text-slate-900">
               Business Overview
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               Track your marketplace performance.
             </p>
@@ -234,7 +348,7 @@ export default function SellerDashboard() {
 
         {/* Main Content */}
         <section className="grid gap-6 lg:grid-cols-3">
-          {/* Products Overview */}
+          {/* My Products */}
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm lg:col-span-2">
             <div className="mb-6 flex items-center justify-between">
               <div>
@@ -250,25 +364,118 @@ export default function SellerDashboard() {
               <Package size={21} className="text-slate-400" />
             </div>
 
-            <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 px-5 py-12 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                <Store size={30} />
+            {sellerStatus !== "approved" ? (
+              <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 px-5 py-12 text-center">
+                <Clock size={35} className="text-amber-500" />
+
+                <h3 className="mt-4 font-bold text-slate-800">
+                  Seller Approval Required
+                </h3>
+
+                <p className="mt-2 max-w-sm text-sm text-slate-500">
+                  Your seller account must be approved before you can manage
+                  product listings.
+                </p>
               </div>
+            ) : productsLoading ? (
+              <div className="flex flex-col items-center justify-center py-12">
+                <div className="h-9 w-9 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
 
-              <h3 className="mt-5 font-bold text-slate-800">
-                No products listed yet
-              </h3>
+                <p className="mt-4 text-sm text-slate-500">
+                  Loading your products...
+                </p>
+              </div>
+            ) : productsError ? (
+              <div className="rounded-xl bg-red-50 px-5 py-10 text-center">
+                <AlertCircle
+                  size={32}
+                  className="mx-auto text-red-500"
+                />
 
-              <p className="mt-2 max-w-sm text-sm text-slate-500">
-                Your product listings will appear here when you start adding
-                products to Bechedaw.
-              </p>
+                <h3 className="mt-4 font-bold text-red-700">
+                  Unable to load products
+                </h3>
 
-              <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-400">
-                <AlertCircle size={16} />
-                Product management coming soon
-              </span>
-            </div>
+                <p className="mt-2 text-sm text-red-600">
+                  {productsError}
+                </p>
+              </div>
+            ) : products.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 px-5 py-12 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                  <Store size={30} />
+                </div>
+
+                <h3 className="mt-5 font-bold text-slate-800">
+                  No products listed yet
+                </h3>
+
+                <p className="mt-2 max-w-sm text-sm text-slate-500">
+                  Start adding products to Bechedaw. Your listings will
+                  appear here.
+                </p>
+
+                <Link
+                  href="/seller/dashboard/products/new"
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  <Plus size={17} />
+                  Add Your First Product
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {products.map((product) => {
+                  const productStatus = getProductStatus(product);
+
+                  return (
+                    <div
+                      key={product._id}
+                      className="flex flex-col gap-4 rounded-xl border border-slate-100 p-4 transition hover:border-emerald-200 sm:flex-row sm:items-center"
+                    >
+                      <div className="relative h-24 w-full shrink-0 overflow-hidden rounded-lg bg-slate-100 sm:w-24">
+                        <Image
+                          src={product.image}
+                          alt={product.name}
+                          fill
+                          sizes="(max-width: 640px) 100vw, 96px"
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-slate-900">
+                          {product.name}
+                        </h3>
+
+                        <p className="mt-1 text-xs text-slate-500">
+                          {product.category} · {product.condition}
+                        </p>
+
+                        <p className="mt-2 text-lg font-extrabold text-emerald-700">
+                          ৳{product.price.toLocaleString("en-BD")}
+                        </p>
+
+                        <span
+                          className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${productStatus.className}`}
+                        >
+                          {productStatus.label}
+                        </span>
+                      </div>
+
+                      <div className="text-sm text-slate-400">
+                        {product.createdAt
+                          ? new Date(product.createdAt).toLocaleDateString(
+                              "en-GB",
+                            )
+                          : ""}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Quick Actions */}
@@ -282,24 +489,49 @@ export default function SellerDashboard() {
             </p>
 
             <div className="mt-6 space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-                <div className="flex items-center gap-3">
-                  <Plus size={19} className="text-emerald-600" />
-                  <span className="text-sm font-semibold text-slate-700">
-                    Add New Product
+              {sellerStatus === "approved" ? (
+                <Link
+                  href="/seller/dashboard/products/new"
+                  className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
+                >
+                  <div className="flex items-center gap-3">
+                    <Plus size={19} className="text-emerald-600" />
+
+                    <span className="text-sm font-semibold text-slate-700">
+                      Add New Product
+                    </span>
+                  </div>
+
+                  <ArrowRight size={17} className="text-emerald-600" />
+                </Link>
+              ) : (
+                <div className="flex cursor-not-allowed items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-4 opacity-60">
+                  <div className="flex items-center gap-3">
+                    <Plus size={19} className="text-slate-400" />
+
+                    <span className="text-sm font-semibold text-slate-500">
+                      Add New Product
+                    </span>
+                  </div>
+
+                  <span className="text-xs text-amber-600">
+                    Approval Required
                   </span>
                 </div>
-                <span className="text-xs text-slate-400">Coming soon</span>
-              </div>
+              )}
 
               <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
                 <div className="flex items-center gap-3">
                   <ShoppingBag size={19} className="text-blue-600" />
+
                   <span className="text-sm font-semibold text-slate-700">
                     Manage Orders
                   </span>
                 </div>
-                <span className="text-xs text-slate-400">Coming soon</span>
+
+                <span className="text-xs text-slate-400">
+                  Coming soon
+                </span>
               </div>
 
               <Link
@@ -308,6 +540,7 @@ export default function SellerDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <ShoppingCart size={19} className="text-purple-600" />
+
                   <span className="text-sm font-semibold text-slate-700">
                     Browse Marketplace
                   </span>
