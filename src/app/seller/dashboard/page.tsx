@@ -18,6 +18,9 @@ import {
   XCircle,
   UserRound,
   ShoppingCart,
+  Pencil,
+  Trash2,
+  Power,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
@@ -45,6 +48,7 @@ export default function SellerDashboard() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Authentication and role protection
   useEffect(() => {
@@ -113,6 +117,90 @@ export default function SellerDashboard() {
       cancelled = true;
     };
   }, [isPending, user]);
+
+  // Delete seller's own product
+  const handleDeleteProduct = async (productId: string) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this product?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setActionLoading(productId);
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/products/${productId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to delete product.");
+      }
+
+      setProducts((previous) =>
+        previous.filter((product) => product._id !== productId),
+      );
+    } catch (error) {
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // Activate or deactivate approved product
+  const handleToggleAvailability = async (product: SellerProduct) => {
+    try {
+      setActionLoading(product._id);
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/products/${product._id}/availability`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            isActive: !product.isActive,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update availability.",
+        );
+      }
+
+      setProducts((previous) =>
+        previous.map((item) =>
+          item._id === product._id
+            ? { ...item, isActive: !item.isActive }
+            : item,
+        ),
+      );
+    } catch (error) {
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong.",
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   if (isPending || !user || user.role !== "seller") {
     return (
@@ -387,10 +475,7 @@ export default function SellerDashboard() {
               </div>
             ) : productsError ? (
               <div className="rounded-xl bg-red-50 px-5 py-10 text-center">
-                <AlertCircle
-                  size={32}
-                  className="mx-auto text-red-500"
-                />
+                <AlertCircle size={32} className="mx-auto text-red-500" />
 
                 <h3 className="mt-4 font-bold text-red-700">
                   Unable to load products
@@ -427,6 +512,7 @@ export default function SellerDashboard() {
               <div className="space-y-4">
                 {products.map((product) => {
                   const productStatus = getProductStatus(product);
+                  const isActionLoading = actionLoading === product._id;
 
                   return (
                     <div
@@ -464,12 +550,54 @@ export default function SellerDashboard() {
                         </span>
                       </div>
 
-                      <div className="text-sm text-slate-400">
-                        {product.createdAt
-                          ? new Date(product.createdAt).toLocaleDateString(
-                              "en-GB",
-                            )
-                          : ""}
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                        <span className="text-sm text-slate-400">
+                          {product.createdAt
+                            ? new Date(product.createdAt).toLocaleDateString(
+                                "en-GB",
+                              )
+                            : ""}
+                        </span>
+
+                        <div className="flex flex-wrap gap-2">
+                          <Link
+                            href={`/seller/dashboard/products/${product._id}/edit`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-600 transition hover:bg-blue-50"
+                          >
+                            <Pencil size={13} />
+                            Edit
+                          </Link>
+
+                          {product.status === "approved" && (
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() =>
+                                handleToggleAvailability(product)
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
+                            >
+                              <Power size={13} />
+                              {isActionLoading
+                                ? "Please wait..."
+                                : product.isActive
+                                  ? "Deactivate"
+                                  : "Activate"}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isActionLoading}
+                            onClick={() =>
+                              handleDeleteProduct(product._id)
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Trash2 size={13} />
+                            {isActionLoading ? "Please wait..." : "Delete"}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
