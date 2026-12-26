@@ -17,6 +17,7 @@ import {
   Tag,
   X,
   Loader2,
+  Star,
 } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import type { Product } from "@/constants/products";
@@ -30,6 +31,26 @@ interface ShippingAddress {
   phone: string;
   address: string;
   city: string;
+}
+
+interface ProductReview {
+  _id: string;
+  buyerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+interface ReviewResponse {
+  reviews: ProductReview[];
+  summary: {
+    averageRating: number;
+    totalReviews: number;
+  };
+  sellerRating: {
+    averageRating: number;
+    totalReviews: number;
+  };
 }
 
 export default function ProductDetailsClient({
@@ -52,6 +73,11 @@ export default function ProductDetailsClient({
       address: "",
       city: "",
     });
+
+  const [reviewData, setReviewData] =
+    useState<ReviewResponse | null>(null);
+
+  const [reviewsLoading, setReviewsLoading] = useState(true);
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -91,6 +117,52 @@ export default function ProductDetailsClient({
       cancelled = true;
     };
   }, [product.id, session?.user, API_URL]);
+
+  // Load public product reviews and seller rating
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchProductReviews = async () => {
+      setReviewsLoading(true);
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/reviews/product/${product.id}`,
+          {
+            cache: "no-store",
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Failed to load reviews.",
+          );
+        }
+
+        if (!cancelled) {
+          setReviewData(result.data);
+        }
+      } catch (error) {
+        console.error("Failed to load product reviews:", error);
+
+        if (!cancelled) {
+          setReviewData(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setReviewsLoading(false);
+        }
+      }
+    };
+
+    fetchProductReviews();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [API_URL, product.id]);
 
   // Toggle wishlist
   const toggleFavorite = async () => {
@@ -155,16 +227,20 @@ export default function ProductDetailsClient({
       return;
     }
 
-    if (session.user.role === "seller" &&
-        session.user.sellerStatus !== "approved") {
-      toast.error("Your seller account must be approved before purchasing.");
+    if (
+      session.user.role === "seller" &&
+      session.user.sellerStatus !== "approved"
+    ) {
+      toast.error(
+        "Your seller account must be approved before purchasing.",
+      );
       return;
     }
 
     setShowOrderForm(true);
   };
 
-  // Create order
+  // Create order and redirect to Stripe Checkout
   const handleCreateOrder = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
@@ -175,6 +251,7 @@ export default function ProductDetailsClient({
     setOrderLoading(true);
 
     try {
+      // Step 1: Create order on the server
       const response = await fetch(`${API_URL}/api/orders`, {
         method: "POST",
         credentials: "include",
@@ -191,14 +268,51 @@ export default function ProductDetailsClient({
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Failed to create order.");
+        throw new Error(
+          result.message || "Failed to create order.",
+        );
       }
 
-      toast.success("Order placed successfully!");
+      const orderId =
+        result.data?._id || result.data?.insertedId;
 
-      setShowOrderForm(false);
-      router.push("/dashboard/orders");
-      router.refresh();
+      if (!orderId) {
+        throw new Error(
+          "Order created, but order ID was not returned.",
+        );
+      }
+
+      // Step 2: Create Stripe Checkout Session
+      const paymentResponse = await fetch(
+        `${API_URL}/api/payments/checkout`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ orderId }),
+        },
+      );
+
+      const paymentResult = await paymentResponse.json();
+
+      if (!paymentResponse.ok || !paymentResult.success) {
+        throw new Error(
+          paymentResult.message || "Unable to start payment.",
+        );
+      }
+
+      const checkoutUrl = paymentResult.data?.url;
+
+      if (!checkoutUrl) {
+        throw new Error(
+          "Stripe Checkout URL was not returned.",
+        );
+      }
+
+      // Step 3: Redirect to Stripe
+      window.location.assign(checkoutUrl);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -273,7 +387,9 @@ export default function ProductDetailsClient({
                 <Heart
                   size={21}
                   className={
-                    isFavorite ? "fill-rose-500 text-rose-500" : ""
+                    isFavorite
+                      ? "fill-rose-500 text-rose-500"
+                      : ""
                   }
                 />
               </button>
@@ -294,9 +410,30 @@ export default function ProductDetailsClient({
 
               <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-600">
                 Save ৳
-                {(product.oldPrice - product.price).toLocaleString("en-BD")}
+                {(product.oldPrice - product.price).toLocaleString(
+                  "en-BD",
+                )}
               </span>
             </div>
+
+            {/* Product Rating Summary */}
+            {!reviewsLoading && reviewData && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1">
+                  <Star
+                    size={19}
+                    className="fill-amber-400 text-amber-400"
+                  />
+                  <span className="font-bold text-slate-800">
+                    {reviewData.summary.averageRating.toFixed(1)}
+                  </span>
+                </div>
+
+                <span className="text-sm text-slate-500">
+                  ({reviewData.summary.totalReviews} reviews)
+                </span>
+              </div>
+            )}
 
             <div className="mt-6 flex items-center gap-2 text-sm text-slate-500">
               <MapPin size={18} className="text-emerald-600" />
@@ -352,6 +489,30 @@ export default function ProductDetailsClient({
               </div>
             </div>
 
+            {/* Seller Rating */}
+            {!reviewsLoading && reviewData && (
+              <div className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
+                <h3 className="font-bold text-slate-900">
+                  Seller Rating
+                </h3>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <Star
+                    size={22}
+                    className="fill-amber-400 text-amber-400"
+                  />
+
+                  <span className="text-xl font-extrabold text-slate-900">
+                    {reviewData.sellerRating.averageRating.toFixed(1)}
+                  </span>
+
+                  <span className="text-sm text-slate-500">
+                    / 5 ({reviewData.sellerRating.totalReviews} reviews)
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <button
@@ -364,7 +525,9 @@ export default function ProductDetailsClient({
 
               <button
                 onClick={() =>
-                  toast("Seller contact functionality will be connected soon.")
+                  toast(
+                    "Seller contact functionality will be connected soon.",
+                  )
                 }
                 className="flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-4 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50"
               >
@@ -375,7 +538,10 @@ export default function ProductDetailsClient({
             {/* Trust Information */}
             <div className="mt-6 grid gap-4 rounded-xl bg-emerald-50 p-5 sm:grid-cols-2">
               <div className="flex items-center gap-3">
-                <ShieldCheck className="shrink-0 text-emerald-600" size={25} />
+                <ShieldCheck
+                  className="shrink-0 text-emerald-600"
+                  size={25}
+                />
                 <div>
                   <p className="text-sm font-bold text-slate-800">
                     Safe Marketplace
@@ -387,7 +553,10 @@ export default function ProductDetailsClient({
               </div>
 
               <div className="flex items-center gap-3">
-                <Truck className="shrink-0 text-emerald-600" size={25} />
+                <Truck
+                  className="shrink-0 text-emerald-600"
+                  size={25}
+                />
                 <div>
                   <p className="text-sm font-bold text-slate-800">
                     Easy Communication
@@ -402,6 +571,99 @@ export default function ProductDetailsClient({
         </div>
       </section>
 
+      {/* Customer Reviews */}
+      <section className="mx-auto max-w-7xl px-5 pb-12 lg:px-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+          <div>
+            <h2 className="text-2xl font-extrabold text-slate-900">
+              Customer Reviews
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Honest feedback from buyers who purchased this product.
+            </p>
+          </div>
+
+          <div className="my-7 border-t border-slate-200" />
+
+          {reviewsLoading ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
+              <Loader2 size={20} className="animate-spin" />
+              Loading reviews...
+            </div>
+          ) : !reviewData || reviewData.reviews.length === 0 ? (
+            <div className="py-10 text-center">
+              <Star
+                className="mx-auto text-slate-300"
+                size={38}
+              />
+
+              <h3 className="mt-3 font-bold text-slate-800">
+                No Reviews Yet
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                Be the first buyer to review this product after delivery.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {reviewData.reviews.map((review) => (
+                <article
+                  key={review._id}
+                  className="rounded-xl border border-slate-200 p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">
+                        {review.buyerName}
+                      </h3>
+
+                      <div className="mt-2 flex items-center gap-1">
+                        {Array.from({ length: 5 }).map((_, index) => (
+                          <Star
+                            key={index}
+                            size={17}
+                            className={
+                              index < review.rating
+                                ? "fill-amber-400 text-amber-400"
+                                : "text-slate-300"
+                            }
+                          />
+                        ))}
+
+                        <span className="ml-2 text-sm font-semibold text-slate-700">
+                          {review.rating}/5
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="text-xs text-slate-500">
+                      {new Date(review.createdAt).toLocaleDateString(
+                        "en-GB",
+                        {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        },
+                      )}
+                    </span>
+                  </div>
+
+                  <p className="mt-4 text-sm leading-7 text-slate-600">
+                    {review.comment}
+                  </p>
+
+                  <p className="mt-3 text-xs font-semibold text-emerald-700">
+                    Verified purchase
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Shipping Form Modal */}
       {showOrderForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4">
@@ -411,6 +673,7 @@ export default function ProductDetailsClient({
                 <h2 className="text-xl font-extrabold text-slate-900">
                   Shipping Information
                 </h2>
+
                 <p className="mt-1 text-sm text-slate-500">
                   Enter your delivery details to place the order.
                 </p>
@@ -427,18 +690,25 @@ export default function ProductDetailsClient({
               </button>
             </div>
 
-            <form onSubmit={handleCreateOrder} className="space-y-4 p-5">
+            <form
+              onSubmit={handleCreateOrder}
+              className="space-y-4 p-5"
+            >
               <div>
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Full Name
                 </label>
+
                 <input
                   required
                   minLength={2}
                   maxLength={100}
                   value={shippingAddress.fullName}
                   onChange={(event) =>
-                    updateShippingAddress("fullName", event.target.value)
+                    updateShippingAddress(
+                      "fullName",
+                      event.target.value,
+                    )
                   }
                   placeholder="Enter your full name"
                   className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -449,6 +719,7 @@ export default function ProductDetailsClient({
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Phone Number
                 </label>
+
                 <input
                   required
                   minLength={8}
@@ -456,7 +727,10 @@ export default function ProductDetailsClient({
                   type="tel"
                   value={shippingAddress.phone}
                   onChange={(event) =>
-                    updateShippingAddress("phone", event.target.value)
+                    updateShippingAddress(
+                      "phone",
+                      event.target.value,
+                    )
                   }
                   placeholder="01XXXXXXXXX"
                   className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -467,6 +741,7 @@ export default function ProductDetailsClient({
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Delivery Address
                 </label>
+
                 <textarea
                   required
                   minLength={5}
@@ -474,7 +749,10 @@ export default function ProductDetailsClient({
                   rows={3}
                   value={shippingAddress.address}
                   onChange={(event) =>
-                    updateShippingAddress("address", event.target.value)
+                    updateShippingAddress(
+                      "address",
+                      event.target.value,
+                    )
                   }
                   placeholder="House, road, area..."
                   className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -485,13 +763,17 @@ export default function ProductDetailsClient({
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   City
                 </label>
+
                 <input
                   required
                   minLength={2}
                   maxLength={100}
                   value={shippingAddress.city}
                   onChange={(event) =>
-                    updateShippingAddress("city", event.target.value)
+                    updateShippingAddress(
+                      "city",
+                      event.target.value,
+                    )
                   }
                   placeholder="Enter your city"
                   className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -502,6 +784,7 @@ export default function ProductDetailsClient({
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Quantity
                 </label>
+
                 <input
                   type="number"
                   required
@@ -510,7 +793,10 @@ export default function ProductDetailsClient({
                   value={quantity}
                   onChange={(event) =>
                     setQuantity(
-                      Math.min(10, Math.max(1, Number(event.target.value) || 1)),
+                      Math.min(
+                        10,
+                        Math.max(1, Number(event.target.value) || 1),
+                      ),
                     )
                   }
                   className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
@@ -520,7 +806,9 @@ export default function ProductDetailsClient({
               <div className="rounded-xl bg-emerald-50 p-4">
                 <div className="flex items-center justify-between text-sm text-slate-600">
                   <span>Unit Price</span>
-                  <span>৳{product.price.toLocaleString("en-BD")}</span>
+                  <span>
+                    ৳{product.price.toLocaleString("en-BD")}
+                  </span>
                 </div>
 
                 <div className="mt-2 flex items-center justify-between text-sm text-slate-600">
@@ -532,6 +820,7 @@ export default function ProductDetailsClient({
                   <span className="font-bold text-slate-900">
                     Total Amount
                   </span>
+
                   <span className="text-xl font-extrabold text-emerald-700">
                     ৳{(product.price * quantity).toLocaleString("en-BD")}
                   </span>
@@ -539,8 +828,8 @@ export default function ProductDetailsClient({
               </div>
 
               <p className="text-xs leading-5 text-slate-500">
-                This step creates an unpaid order. Payment will be completed
-                through the payment gateway in the next stage.
+                You will be redirected to Stripes secure checkout
+                page to complete your payment.
               </p>
 
               <button
@@ -550,7 +839,10 @@ export default function ProductDetailsClient({
               >
                 {orderLoading ? (
                   <>
-                    <Loader2 size={19} className="animate-spin" />
+                    <Loader2
+                      size={19}
+                      className="animate-spin"
+                    />
                     Placing Order...
                   </>
                 ) : (
