@@ -42,7 +42,7 @@ type Row = {
   isBlocked?: boolean;
   isActive?: boolean;
   category?: string;
-  productName?: string;
+ productName?: string;
   amount?: number;
   totalPrice?: number;
   price?: number;
@@ -52,8 +52,6 @@ type Row = {
   paymentIntentId?: string;
   createdAt?: string;
   description?: string;
-
-  // Review fields
   rating?: number;
   comment?: string;
   buyerName?: string;
@@ -78,6 +76,38 @@ type Stats = {
   totalRevenue: number;
 };
 
+type AnalyticsPoint = {
+  month: string;
+  value: number;
+};
+
+type Analytics = {
+  monthlyRevenue: AnalyticsPoint[];
+  monthlyPaidOrders: AnalyticsPoint[];
+  monthlyOrders: AnalyticsPoint[];
+  productStatuses: {
+    status: string;
+    count: number;
+  }[];
+  popularCategories: {
+    category: string;
+    listings: number;
+  }[];
+  sellerApplications: {
+    statuses: {
+      status: string;
+      count: number;
+    }[];
+    monthly: AnalyticsPoint[];
+  };
+  sellerRevenue: {
+    sellerId: string;
+    sellerName: string;
+    revenue: number;
+    totalOrders: number;
+  }[];
+};
+
 type Tab =
   | "overview"
   | "users"
@@ -100,6 +130,19 @@ const emptyStats: Stats = {
   paidOrders: 0,
   blockedUsers: 0,
   totalRevenue: 0,
+};
+
+const emptyAnalytics: Analytics = {
+  monthlyRevenue: [],
+  monthlyPaidOrders: [],
+  monthlyOrders: [],
+  productStatuses: [],
+  popularCategories: [],
+  sellerApplications: {
+    statuses: [],
+    monthly: [],
+  },
+  sellerRevenue: [],
 };
 
 const tabs: {
@@ -140,7 +183,8 @@ function getRows(result: unknown): Row[] {
     if (Array.isArray(nested.items)) return nested.items as Row[];
     if (Array.isArray(nested.results)) return nested.results as Row[];
     if (Array.isArray(nested.reviews)) return nested.reviews as Row[];
-    if (Array.isArray(nested.transactions)) return nested.transactions as Row[];
+    if (Array.isArray(nested.transactions))
+      return nested.transactions as Row[];
   }
 
   return [];
@@ -181,6 +225,8 @@ function StatusBadge({ value }: { value?: string }) {
     suspended: "bg-red-50 text-red-700",
     failed: "bg-red-50 text-red-700",
     blocked: "bg-red-50 text-red-700",
+    not_applied: "bg-slate-100 text-slate-600",
+    refunded: "bg-purple-50 text-purple-700",
   };
 
   return (
@@ -189,7 +235,7 @@ function StatusBadge({ value }: { value?: string }) {
         styles[normalized] || "bg-slate-100 text-slate-600"
       }`}
     >
-      {status}
+      {status.replaceAll("_", " ")}
     </span>
   );
 }
@@ -250,6 +296,63 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function AnalyticsBarChart({
+  title,
+  items,
+  money = false,
+}: {
+  title: string;
+  items: { label: string; value: number }[];
+  money?: boolean;
+}) {
+  const maxValue = Math.max(...items.map((item) => item.value), 0);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h3 className="mb-5 font-bold text-slate-900">{title}</h3>
+
+      {items.length === 0 ? (
+        <EmptyState message="Analytics data is not available yet." />
+      ) : (
+        <div className="space-y-4">
+          {items.map((item, index) => {
+            const percentage =
+              maxValue > 0
+                ? Math.max(
+                    (item.value / maxValue) * 100,
+                    item.value > 0 ? 2 : 0,
+                  )
+                : 0;
+
+            return (
+              <div key={`${item.label}-${index}`}>
+                <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                  <span className="truncate font-medium text-slate-600">
+                    {item.label}
+                  </span>
+
+                  <strong className="shrink-0 text-slate-900">
+                    {money
+                      ? formatMoney(item.value)
+                      : item.value.toLocaleString()}
+                  </strong>
+                </div>
+
+                <div className="h-3 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                    style={{ width: `${percentage}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
 
@@ -262,6 +365,8 @@ export default function AdminDashboardPage() {
 
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [stats, setStats] = useState<Stats>(emptyStats);
+  const [analytics, setAnalytics] =
+    useState<Analytics>(emptyAnalytics);
 
   const [users, setUsers] = useState<Row[]>([]);
   const [sellers, setSellers] = useState<Row[]>([]);
@@ -326,6 +431,29 @@ export default function AdminDashboardPage() {
             setStats({
               ...emptyStats,
               ...(result.data as Partial<Stats>),
+            });
+          }
+        },
+      },
+      {
+        path: "/api/admin/analytics",
+        action: (result: unknown) => {
+          if (
+            result &&
+            typeof result === "object" &&
+            "data" in result &&
+            result.data &&
+            typeof result.data === "object"
+          ) {
+            const data = result.data as Partial<Analytics>;
+
+            setAnalytics({
+              ...emptyAnalytics,
+              ...data,
+              sellerApplications: {
+                ...emptyAnalytics.sellerApplications,
+                ...(data.sellerApplications || {}),
+              },
             });
           }
         },
@@ -477,10 +605,7 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    void performAction(
-      `/api/reviews/admin/${review._id}`,
-      "DELETE",
-    );
+    void performAction(`/api/reviews/admin/${review._id}`, "DELETE");
   };
 
   const addCategory = async (
@@ -497,9 +622,7 @@ export default function AdminDashboardPage() {
 
   const deleteCategory = (category: Row) => {
     if (category._id.startsWith("legacy-")) {
-      setError(
-        "Existing product categories cannot be deleted here.",
-      );
+      setError("Existing product categories cannot be deleted here.");
       return;
     }
 
@@ -698,15 +821,16 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
+        {/* OVERVIEW AND ANALYTICS */}
         {activeTab === "overview" && (
           <>
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">
                   Marketplace Overview
                 </h2>
                 <p className="text-sm text-slate-500">
-                  Live statistics from your database
+                  Live marketplace statistics and business analytics
                 </p>
               </div>
 
@@ -744,90 +868,158 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h3 className="mb-5 font-bold text-slate-900">
-                  Product Status
-                </h3>
+              <AnalyticsBarChart
+                title="Monthly Revenue (Last 6 Months)"
+                items={analytics.monthlyRevenue.map((item) => ({
+                  label: item.month,
+                  value: item.value,
+                }))}
+                money
+              />
 
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-slate-600">
-                      Approved Products
-                    </span>
-                    <strong className="text-emerald-600">
-                      {stats.approvedProducts}
-                    </strong>
-                  </div>
+              <AnalyticsBarChart
+                title="Monthly Orders (Last 6 Months)"
+                items={analytics.monthlyOrders.map((item) => ({
+                  label: item.month,
+                  value: item.value,
+                }))}
+              />
+            </div>
 
-                  <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-emerald-500"
-                      style={{
-                        width: `${
-                          stats.totalProducts > 0
-                            ? Math.min(
-                                100,
-                                (stats.approvedProducts /
-                                  stats.totalProducts) *
-                                  100,
-                              )
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
+            <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <AnalyticsBarChart
+                title="Product Status Distribution"
+                items={analytics.productStatuses.map((item) => ({
+                  label: item.status,
+                  value: item.count,
+                }))}
+              />
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-slate-600">
-                      Pending Products
-                    </span>
-                    <strong className="text-amber-600">
-                      {stats.pendingProducts}
-                    </strong>
-                  </div>
+              <AnalyticsBarChart
+                title="Popular Categories (Active Listings)"
+                items={analytics.popularCategories.map((item) => ({
+                  label: item.category,
+                  value: item.listings,
+                }))}
+              />
+            </div>
 
-                  <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-amber-400"
-                      style={{
-                        width: `${
-                          stats.totalProducts > 0
-                            ? Math.min(
-                                100,
-                                (stats.pendingProducts /
-                                  stats.totalProducts) *
-                                  100,
-                              )
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
+            <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <AnalyticsBarChart
+                title="Seller Application Status"
+                items={analytics.sellerApplications.statuses.map(
+                  (item) => ({
+                    label: item.status,
+                    value: item.count,
+                  }),
+                )}
+              />
+
+              <AnalyticsBarChart
+                title="Monthly Seller Applications"
+                items={analytics.sellerApplications.monthly.map(
+                  (item) => ({
+                    label: item.month,
+                    value: item.value,
+                  }),
+                )}
+              />
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-slate-900">
+                    Top Sellers by Revenue
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Based on paid, non-cancelled and non-refunded orders
+                  </p>
                 </div>
+
+                <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                  Top 10 Sellers
+                </span>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h3 className="mb-2 font-bold text-slate-900">
-                  Marketplace Revenue
-                </h3>
+              {analytics.sellerRevenue.length === 0 ? (
+                <EmptyState message="No seller revenue data available yet." />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-125 text-left text-sm">
+                    <thead className="border-b border-slate-100 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="py-3 pr-4">Seller</th>
+                        <th className="py-3 pr-4">Paid Orders</th>
+                        <th className="py-3 text-right">Revenue</th>
+                      </tr>
+                    </thead>
 
-                <p className="text-3xl font-bold text-emerald-600">
+                    <tbody className="divide-y divide-slate-100">
+                      {analytics.sellerRevenue.map((seller, index) => (
+                        <tr key={seller.sellerId}>
+                          <td className="py-4 pr-4">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-700">
+                                {index + 1}
+                              </span>
+
+                              <span className="font-semibold text-slate-800">
+                                {seller.sellerName}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="py-4 pr-4 text-slate-600">
+                            {seller.totalOrders}
+                          </td>
+
+                          <td className="py-4 text-right font-bold text-emerald-700">
+                            {formatMoney(seller.revenue)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
+                  <CircleDollarSign size={18} className="text-emerald-600" />
+                  Total Marketplace Revenue
+                </div>
+
+                <p className="mt-3 text-3xl font-bold text-emerald-600">
                   {formatMoney(stats.totalRevenue)}
                 </p>
 
                 <p className="mt-2 text-sm text-slate-500">
-                  Total revenue from paid transactions
+                  Total revenue from paid payment records
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
+                  <Activity size={18} className="text-blue-600" />
+                  Paid Orders
+                </div>
+
+                <p className="mt-3 text-3xl font-bold text-slate-900">
+                  {stats.paidOrders.toLocaleString()}
                 </p>
 
-                <div className="mt-5 flex items-center gap-2 text-sm text-slate-600">
-                  <Activity size={17} className="text-emerald-600" />
-                  {stats.paidOrders} paid orders recorded
-                </div>
+                <p className="mt-2 text-sm text-slate-500">
+                  Successfully paid marketplace orders
+                </p>
               </div>
             </div>
           </>
         )}
 
+        {/* USERS */}
         {activeTab === "users" && (
           <section>
             <SectionHeader
@@ -919,6 +1111,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
+        {/* SELLERS */}
         {activeTab === "sellers" && (
           <section>
             <SectionHeader
@@ -995,6 +1188,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
+        {/* PRODUCTS */}
         {activeTab === "products" && (
           <section>
             <SectionHeader
@@ -1071,6 +1265,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
+        {/* CATEGORIES */}
         {activeTab === "categories" && (
           <section>
             <SectionHeader
@@ -1138,6 +1333,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
+        {/* ORDERS */}
         {activeTab === "orders" && (
           <section>
             <SectionHeader
@@ -1214,6 +1410,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
+        {/* TRANSACTIONS */}
         {activeTab === "transactions" && (
           <section>
             <SectionHeader
@@ -1271,7 +1468,7 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
-        {/* Reviews Management */}
+        {/* REVIEWS */}
         {activeTab === "reviews" && (
           <section>
             <SectionHeader
