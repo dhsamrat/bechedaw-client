@@ -1,853 +1,3 @@
-// "use client";
-
-// import { useEffect, useState } from "react";
-// import { useRouter } from "next/navigation";
-// import Link from "next/link";
-// import {
-//   Users,
-//   Store,
-//   Package,
-//   ShoppingBag,
-//   DollarSign,
-//   UserRound,
-//   ShieldCheck,
-//   Clock,
-//   ArrowRight,
-//   UserCog,
-//   ClipboardList,
-//   BarChart3,
-//   AlertCircle,
-//   Settings,
-//   CheckCircle,
-//   XCircle,
-// } from "lucide-react";
-// import { authClient } from "@/lib/auth-client";
-
-// type PendingSeller = {
-//   _id: string;
-//   name: string;
-//   email: string;
-//   sellerStatus: string;
-//   createdAt?: string;
-// };
-
-// type PendingProduct = {
-//   _id: string;
-//   name: string;
-//   price: number;
-//   oldPrice: number;
-//   category: string;
-//   condition: string;
-//   location: string;
-//   image: string;
-//   description: string;
-//   sellerId: string;
-//   status: string;
-//   createdAt?: string;
-// };
-
-// const stats = [
-//   {
-//     title: "Total Users",
-//     value: "0",
-//     description: "Registered marketplace users",
-//     icon: Users,
-//     color: "bg-blue-50 text-blue-600",
-//   },
-//   {
-//     title: "Total Sellers",
-//     value: "0",
-//     description: "Registered seller accounts",
-//     icon: Store,
-//     color: "bg-emerald-50 text-emerald-600",
-//   },
-//   {
-//     title: "Total Products",
-//     value: "0",
-//     description: "Marketplace product listings",
-//     icon: Package,
-//     color: "bg-purple-50 text-purple-600",
-//   },
-//   {
-//     title: "Total Orders",
-//     value: "0",
-//     description: "Customer purchase orders",
-//     icon: ShoppingBag,
-//     color: "bg-amber-50 text-amber-600",
-//   },
-//   {
-//     title: "Pending Applications",
-//     value: "0",
-//     description: "Seller approvals waiting",
-//     icon: Clock,
-//     color: "bg-orange-50 text-orange-600",
-//   },
-//   {
-//     title: "Total Revenue",
-//     value: "৳0",
-//     description: "Marketplace revenue",
-//     icon: DollarSign,
-//     color: "bg-rose-50 text-rose-600",
-//   },
-// ];
-
-// const managementItems = [
-//   {
-//     title: "Manage Users",
-//     description: "View and manage registered users.",
-//     icon: Users,
-//     color: "bg-blue-50 text-blue-600",
-//   },
-//   {
-//     title: "Manage Sellers",
-//     description: "Review seller accounts and applications.",
-//     icon: Store,
-//     color: "bg-emerald-50 text-emerald-600",
-//   },
-//   {
-//     title: "Manage Products",
-//     description: "Review and manage product listings.",
-//     icon: Package,
-//     color: "bg-purple-50 text-purple-600",
-//   },
-//   {
-//     title: "Manage Orders",
-//     description: "Monitor marketplace transactions.",
-//     icon: ShoppingBag,
-//     color: "bg-amber-50 text-amber-600",
-//   },
-// ];
-
-// export default function AdminDashboard() {
-//   const router = useRouter();
-//   const { data: session, isPending } = authClient.useSession();
-
-//   const user = session?.user;
-
-//   // Pending Seller States
-//   const [pendingSellers, setPendingSellers] = useState<PendingSeller[]>([]);
-//   const [sellersLoading, setSellersLoading] = useState(true);
-//   const [sellerActionId, setSellerActionId] = useState<string | null>(null);
-//   const [sellerError, setSellerError] = useState("");
-//   const [sellerMessage, setSellerMessage] = useState("");
-
-//   // Pending Product States
-//   const [pendingProducts, setPendingProducts] = useState<PendingProduct[]>([]);
-//   const [productsLoading, setProductsLoading] = useState(true);
-//   const [productActionId, setProductActionId] = useState<string | null>(null);
-//   const [productError, setProductError] = useState("");
-//   const [productMessage, setProductMessage] = useState("");
-
-//   // Admin Role Check
-//   useEffect(() => {
-//     if (isPending) return;
-
-//     if (!user) {
-//       router.replace("/login");
-//       return;
-//     }
-
-//     if (user.role !== "admin") {
-//       router.replace("/");
-//     }
-//   }, [isPending, user, router]);
-
-//   // Fetch Pending Sellers
-//   useEffect(() => {
-//     const fetchPendingSellers = async () => {
-//       if (isPending) return;
-
-//       if (user?.role !== "admin") {
-//         setSellersLoading(false);
-//         return;
-//       }
-
-//       try {
-//         setSellersLoading(true);
-//         setSellerError("");
-
-//         const response = await fetch(
-//           `${process.env.NEXT_PUBLIC_API_URL}/api/admin/pending-sellers`,
-//           {
-//             credentials: "include",
-//           },
-//         );
-
-//         const result = await response.json();
-
-//         if (!response.ok) {
-//           throw new Error(result.message || "Failed to load sellers.");
-//         }
-
-//         setPendingSellers(result.data || []);
-//       } catch (error) {
-//         setSellerError(
-//           error instanceof Error ? error.message : "Something went wrong.",
-//         );
-//       } finally {
-//         setSellersLoading(false);
-//       }
-//     };
-
-//     fetchPendingSellers();
-//   }, [isPending, user]);
-
-//   // Fetch Pending Products
-//   useEffect(() => {
-//     const fetchPendingProducts = async () => {
-//       if (isPending) return;
-
-//       if (user?.role !== "admin") {
-//         setProductsLoading(false);
-//         return;
-//       }
-
-//       try {
-//         setProductsLoading(true);
-//         setProductError("");
-
-//         const response = await fetch(
-//           `${process.env.NEXT_PUBLIC_API_URL}/api/admin/pending-products`,
-//           {
-//             credentials: "include",
-//           },
-//         );
-
-//         const result = await response.json();
-
-//         if (!response.ok) {
-//           throw new Error(result.message || "Failed to load products.");
-//         }
-
-//         setPendingProducts(result.data || []);
-//       } catch (error) {
-//         setProductError(
-//           error instanceof Error ? error.message : "Something went wrong.",
-//         );
-//       } finally {
-//         setProductsLoading(false);
-//       }
-//     };
-
-//     fetchPendingProducts();
-//   }, [isPending, user]);
-
-//   // Approve or Reject Seller
-//   const handleSellerStatus = async (
-//     sellerId: string,
-//     status: "approved" | "rejected",
-//   ) => {
-//     try {
-//       setSellerActionId(sellerId);
-//       setSellerError("");
-//       setSellerMessage("");
-
-//       const response = await fetch(
-//         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/sellers/${sellerId}/status`,
-//         {
-//           method: "PATCH",
-//           credentials: "include",
-//           headers: {
-//             "Content-Type": "application/json",
-//           },
-//           body: JSON.stringify({ status }),
-//         },
-//       );
-
-//       const result = await response.json();
-
-//       if (!response.ok) {
-//         throw new Error(result.message || "Failed to update seller.");
-//       }
-
-//       setPendingSellers((previous) =>
-//         previous.filter((seller) => seller._id !== sellerId),
-//       );
-
-//       setSellerMessage(
-//         status === "approved"
-//           ? "Seller approved successfully!"
-//           : "Seller application rejected successfully!",
-//       );
-//     } catch (error) {
-//       setSellerError(
-//         error instanceof Error ? error.message : "Something went wrong.",
-//       );
-//     } finally {
-//       setSellerActionId(null);
-//     }
-//   };
-
-//   // Approve or Reject Product
-//   const handleProductStatus = async (
-//     productId: string,
-//     status: "approved" | "rejected",
-//   ) => {
-//     try {
-//       setProductActionId(productId);
-//       setProductError("");
-//       setProductMessage("");
-
-//       const response = await fetch(
-//         `${process.env.NEXT_PUBLIC_API_URL}/api/admin/products/${productId}/status`,
-//         {
-//           method: "PATCH",
-//           credentials: "include",
-//           headers: {
-//             "Content-Type": "application/json",
-//           },
-//           body: JSON.stringify({ status }),
-//         },
-//       );
-
-//       const result = await response.json();
-
-//       if (!response.ok) {
-//         throw new Error(result.message || "Failed to update product.");
-//       }
-
-//       setPendingProducts((previous) =>
-//         previous.filter((product) => product._id !== productId),
-//       );
-
-//       setProductMessage(
-//         status === "approved"
-//           ? "Product approved successfully!"
-//           : "Product rejected successfully!",
-//       );
-//     } catch (error) {
-//       setProductError(
-//         error instanceof Error ? error.message : "Something went wrong.",
-//       );
-//     } finally {
-//       setProductActionId(null);
-//     }
-//   };
-
-//   if (isPending || !user || user.role !== "admin") {
-//     return (
-//       <main className="flex min-h-screen items-center justify-center bg-slate-50">
-//         <div className="text-center">
-//           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
-//           <p className="mt-4 text-sm font-medium text-slate-500">
-//             Loading admin dashboard...
-//           </p>
-//         </div>
-//       </main>
-//     );
-//   }
-
-//   return (
-//     <main className="min-h-screen bg-slate-50">
-//       <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
-
-//         {/* Welcome Section */}
-//         <section className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-//           <div>
-//             <p className="mb-2 text-sm font-semibold text-emerald-600">
-//               ADMINISTRATION PANEL
-//             </p>
-
-//             <h1 className="text-3xl font-extrabold text-slate-900">
-//               Welcome back, {user.name?.split(" ")[0]}!
-//             </h1>
-
-//             <p className="mt-2 text-sm text-slate-500">
-//               Manage your marketplace and monitor Bechedaw activities.
-//             </p>
-//           </div>
-
-//           <Link
-//             href="/"
-//             className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"
-//           >
-//             <ShoppingBag size={18} />
-//             Visit Marketplace
-//           </Link>
-//         </section>
-
-//         {/* Admin Profile */}
-//         <section className="mb-8 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-//           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-//             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-2xl font-bold text-emerald-700">
-//               {user.name?.charAt(0).toUpperCase() || "A"}
-//             </div>
-
-//             <div className="flex-1">
-//               <h2 className="text-lg font-bold text-slate-900">
-//                 {user.name}
-//               </h2>
-
-//               <p className="mt-1 text-sm text-slate-500">{user.email}</p>
-
-//               <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-//                 <ShieldCheck size={14} />
-//                 Administrator
-//               </span>
-//             </div>
-
-//             <div className="flex items-center gap-2 text-sm text-slate-500">
-//               <UserRound size={18} />
-//               <span>Admin Account</span>
-//             </div>
-//           </div>
-//         </section>
-
-//         {/* Statistics */}
-//         <section className="mb-10">
-//           <div className="mb-5">
-//             <h2 className="text-xl font-bold text-slate-900">
-//               Marketplace Overview
-//             </h2>
-
-//             <p className="mt-1 text-sm text-slate-500">
-//               Monitor your marketplace performance at a glance.
-//             </p>
-//           </div>
-
-//           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-//             {stats.map((stat) => {
-//               const Icon = stat.icon;
-
-//               return (
-//                 <div
-//                   key={stat.title}
-//                   className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-//                 >
-//                   <div className="flex items-center justify-between">
-//                     <div
-//                       className={`flex h-12 w-12 items-center justify-center rounded-xl ${stat.color}`}
-//                     >
-//                       <Icon size={23} />
-//                     </div>
-
-//                     <span className="text-2xl font-extrabold text-slate-900">
-//                       {stat.value}
-//                     </span>
-//                   </div>
-
-//                   <h3 className="mt-5 font-bold text-slate-800">
-//                     {stat.title}
-//                   </h3>
-
-//                   <p className="mt-1 text-xs text-slate-500">
-//                     {stat.description}
-//                   </p>
-//                 </div>
-//               );
-//             })}
-//           </div>
-//         </section>
-
-//         {/* Management Section */}
-//         <section className="mb-10">
-//           <div className="mb-5">
-//             <h2 className="text-xl font-bold text-slate-900">
-//               Marketplace Management
-//             </h2>
-
-//             <p className="mt-1 text-sm text-slate-500">
-//               Manage different areas of your marketplace.
-//             </p>
-//           </div>
-
-//           <div className="grid gap-5 sm:grid-cols-2">
-//             {managementItems.map((item) => {
-//               const Icon = item.icon;
-
-//               return (
-//                 <div
-//                   key={item.title}
-//                   className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"
-//                 >
-//                   <div className="flex items-start gap-4">
-//                     <div
-//                       className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${item.color}`}
-//                     >
-//                       <Icon size={23} />
-//                     </div>
-
-//                     <div className="flex-1">
-//                       <h3 className="font-bold text-slate-800">
-//                         {item.title}
-//                       </h3>
-
-//                       <p className="mt-1 text-sm text-slate-500">
-//                         {item.description}
-//                       </p>
-
-//                       <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-slate-400">
-//                         <AlertCircle size={14} />
-//                         Management module coming soon
-//                       </span>
-//                     </div>
-//                   </div>
-//                 </div>
-//               );
-//             })}
-//           </div>
-//         </section>
-
-//         {/* Admin Management Panels */}
-//         <section className="grid gap-6 lg:grid-cols-2">
-
-//           {/* Seller Applications */}
-//           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-//             <div className="flex items-center gap-3">
-//               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-//                 <ClipboardList size={22} />
-//               </div>
-
-//               <div>
-//                 <h2 className="font-bold text-slate-900">
-//                   Seller Applications
-//                 </h2>
-
-//                 <p className="mt-1 text-xs text-slate-500">
-//                   Review and approve seller requests.
-//                 </p>
-//               </div>
-//             </div>
-
-//             <div className="mt-6 space-y-4">
-//               {sellerMessage && (
-//                 <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-//                   {sellerMessage}
-//                 </div>
-//               )}
-
-//               {sellersLoading ? (
-//                 <div className="rounded-xl bg-slate-50 px-5 py-8 text-center">
-//                   <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
-//                   <p className="mt-3 text-sm text-slate-500">
-//                     Loading seller applications...
-//                   </p>
-//                 </div>
-//               ) : sellerError && pendingSellers.length === 0 ? (
-//                 <div className="rounded-xl bg-red-50 px-5 py-6 text-center">
-//                   <AlertCircle size={28} className="mx-auto text-red-500" />
-//                   <p className="mt-3 text-sm font-medium text-red-600">
-//                     {sellerError}
-//                   </p>
-//                 </div>
-//               ) : pendingSellers.length === 0 ? (
-//                 <div className="rounded-xl bg-slate-50 px-5 py-8 text-center">
-//                   <Clock size={30} className="mx-auto text-amber-500" />
-//                   <h3 className="mt-3 font-bold text-slate-800">
-//                     No Pending Applications
-//                   </h3>
-//                   <p className="mt-1 text-sm text-slate-500">
-//                     There are currently no seller applications waiting for approval.
-//                   </p>
-//                 </div>
-//               ) : (
-//                 <>
-//                   {sellerError && (
-//                     <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-//                       {sellerError}
-//                     </p>
-//                   )}
-
-//                   {pendingSellers.map((seller) => (
-//                     <div
-//                       key={seller._id}
-//                       className="rounded-xl border border-slate-100 p-4"
-//                     >
-//                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-//                         <div>
-//                           <h3 className="font-bold text-slate-800">
-//                             {seller.name}
-//                           </h3>
-
-//                           <p className="mt-1 text-sm text-slate-500">
-//                             {seller.email}
-//                           </p>
-
-//                           <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-//                             Pending Approval
-//                           </span>
-//                         </div>
-
-//                         {seller.createdAt && (
-//                           <p className="text-xs text-slate-400">
-//                             Applied:{" "}
-//                             {new Date(seller.createdAt).toLocaleDateString()}
-//                           </p>
-//                         )}
-//                       </div>
-
-//                       <div className="mt-4 flex flex-wrap gap-3">
-//                         <button
-//                           type="button"
-//                           disabled={sellerActionId !== null}
-//                           onClick={() =>
-//                             handleSellerStatus(seller._id, "approved")
-//                           }
-//                           className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-//                         >
-//                           <CheckCircle size={16} />
-//                           {sellerActionId === seller._id
-//                             ? "Processing..."
-//                             : "Approve"}
-//                         </button>
-
-//                         <button
-//                           type="button"
-//                           disabled={sellerActionId !== null}
-//                           onClick={() =>
-//                             handleSellerStatus(seller._id, "rejected")
-//                           }
-//                           className="inline-flex items-center gap-2 rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-//                         >
-//                           <XCircle size={16} />
-//                           Reject
-//                         </button>
-//                       </div>
-//                     </div>
-//                   ))}
-//                 </>
-//               )}
-//             </div>
-//           </div>
-
-//           {/* Product Approvals */}
-//           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-//             <div className="flex items-center gap-3">
-//               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
-//                 <Package size={22} />
-//               </div>
-
-//               <div>
-//                 <h2 className="font-bold text-slate-900">
-//                   Product Approvals
-//                 </h2>
-
-//                 <p className="mt-1 text-xs text-slate-500">
-//                   Review and approve submitted products.
-//                 </p>
-//               </div>
-//             </div>
-
-//             <div className="mt-6 space-y-4">
-//               {productMessage && (
-//                 <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-//                   {productMessage}
-//                 </div>
-//               )}
-
-//               {productsLoading ? (
-//                 <div className="rounded-xl bg-slate-50 px-5 py-8 text-center">
-//                   <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
-//                   <p className="mt-3 text-sm text-slate-500">
-//                     Loading pending products...
-//                   </p>
-//                 </div>
-//               ) : productError && pendingProducts.length === 0 ? (
-//                 <div className="rounded-xl bg-red-50 px-5 py-6 text-center">
-//                   <AlertCircle size={28} className="mx-auto text-red-500" />
-//                   <p className="mt-3 text-sm font-medium text-red-600">
-//                     {productError}
-//                   </p>
-//                 </div>
-//               ) : pendingProducts.length === 0 ? (
-//                 <div className="rounded-xl bg-slate-50 px-5 py-8 text-center">
-//                   <Package size={30} className="mx-auto text-purple-500" />
-//                   <h3 className="mt-3 font-bold text-slate-800">
-//                     No Pending Products
-//                   </h3>
-//                   <p className="mt-1 text-sm text-slate-500">
-//                     There are currently no products waiting for approval.
-//                   </p>
-//                 </div>
-//               ) : (
-//                 <>
-//                   {productError && (
-//                     <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-//                       {productError}
-//                     </p>
-//                   )}
-
-//                   {pendingProducts.map((product) => (
-//                     <div
-//                       key={product._id}
-//                       className="rounded-xl border border-slate-100 p-4"
-//                     >
-//                       <div className="flex flex-col gap-4 sm:flex-row">
-//                         <img
-//                           src={product.image}
-//                           alt={product.name}
-//                           className="h-28 w-full rounded-xl bg-slate-100 object-cover sm:w-28"
-//                         />
-
-//                         <div className="min-w-0 flex-1">
-//                           <h3 className="font-bold text-slate-800">
-//                             {product.name}
-//                           </h3>
-
-//                           <p className="mt-1 text-sm text-slate-500">
-//                             {product.category} · {product.condition}
-//                           </p>
-
-//                           <p className="mt-2 font-bold text-emerald-700">
-//                             ৳{product.price.toLocaleString()}
-//                             {product.oldPrice > 0 && (
-//                               <span className="ml-2 text-xs font-normal text-slate-400 line-through">
-//                                 ৳{product.oldPrice.toLocaleString()}
-//                               </span>
-//                             )}
-//                           </p>
-
-//                           <p className="mt-1 text-xs text-slate-500">
-//                             Location: {product.location}
-//                           </p>
-
-//                           <span className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-//                             Pending Approval
-//                           </span>
-//                         </div>
-//                       </div>
-
-//                       <p className="mt-3 text-sm leading-6 text-slate-600">
-//                         {product.description}
-//                       </p>
-
-//                       {product.createdAt && (
-//                         <p className="mt-2 text-xs text-slate-400">
-//                           Submitted:{" "}
-//                           {new Date(product.createdAt).toLocaleDateString()}
-//                         </p>
-//                       )}
-
-//                       <div className="mt-4 flex flex-wrap gap-3">
-//                         <button
-//                           type="button"
-//                           disabled={
-//                             productActionId !== null || sellerActionId !== null
-//                           }
-//                           onClick={() =>
-//                             handleProductStatus(product._id, "approved")
-//                           }
-//                           className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-//                         >
-//                           <CheckCircle size={16} />
-//                           {productActionId === product._id
-//                             ? "Processing..."
-//                             : "Approve"}
-//                         </button>
-
-//                         <button
-//                           type="button"
-//                           disabled={
-//                             productActionId !== null || sellerActionId !== null
-//                           }
-//                           onClick={() =>
-//                             handleProductStatus(product._id, "rejected")
-//                           }
-//                           className="inline-flex items-center gap-2 rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-//                         >
-//                           <XCircle size={16} />
-//                           Reject
-//                         </button>
-//                       </div>
-//                     </div>
-//                   ))}
-//                 </>
-//               )}
-//             </div>
-//           </div>
-
-//           {/* Quick Actions */}
-//           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-//             <div className="flex items-center gap-3">
-//               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-//                 <BarChart3 size={22} />
-//               </div>
-
-//               <div>
-//                 <h2 className="font-bold text-slate-900">
-//                   Quick Actions
-//                 </h2>
-
-//                 <p className="mt-1 text-xs text-slate-500">
-//                   Administrative shortcuts.
-//                 </p>
-//               </div>
-//             </div>
-
-//             <div className="mt-6 space-y-3">
-//               <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-//                 <div className="flex items-center gap-3">
-//                   <UserCog size={19} className="text-blue-600" />
-//                   <span className="text-sm font-semibold text-slate-700">
-//                     User Management
-//                   </span>
-//                 </div>
-
-//                 <span className="text-xs text-slate-400">
-//                   Coming soon
-//                 </span>
-//               </div>
-
-//               <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-//                 <div className="flex items-center gap-3">
-//                   <Store size={19} className="text-emerald-600" />
-//                   <span className="text-sm font-semibold text-slate-700">
-//                     Seller Approvals
-//                   </span>
-//                 </div>
-
-//                 <span className="text-xs font-semibold text-emerald-600">
-//                   {pendingSellers.length} Pending
-//                 </span>
-//               </div>
-
-//               <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-//                 <div className="flex items-center gap-3">
-//                   <Package size={19} className="text-purple-600" />
-//                   <span className="text-sm font-semibold text-slate-700">
-//                     Product Approvals
-//                   </span>
-//                 </div>
-
-//                 <span className="text-xs font-semibold text-purple-600">
-//                   {pendingProducts.length} Pending
-//                 </span>
-//               </div>
-
-//               <div className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-//                 <div className="flex items-center gap-3">
-//                   <Settings size={19} className="text-purple-600" />
-//                   <span className="text-sm font-semibold text-slate-700">
-//                     Marketplace Settings
-//                   </span>
-//                 </div>
-
-//                 <span className="text-xs text-slate-400">
-//                   Coming soon
-//                 </span>
-//               </div>
-
-//               <Link
-//                 href="/"
-//                 className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
-//               >
-//                 <span className="text-sm font-semibold text-slate-700">
-//                   View Marketplace
-//                 </span>
-
-//                 <ArrowRight size={17} className="text-slate-400" />
-//               </Link>
-//             </div>
-//           </div>
-//         </section>
-//       </div>
-//     </main>
-//   );
-// }
-
-
-
-
 
 "use client";
 
@@ -873,6 +23,7 @@ import {
   Trash2,
   Users,
   XCircle,
+  Star,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
@@ -901,6 +52,16 @@ type Row = {
   paymentIntentId?: string;
   createdAt?: string;
   description?: string;
+
+  // Review fields
+  rating?: number;
+  comment?: string;
+  buyerName?: string;
+  productImage?: string;
+  productId?: string;
+  buyerId?: string;
+  sellerId?: string;
+  orderId?: string;
 };
 
 type Stats = {
@@ -924,7 +85,8 @@ type Tab =
   | "products"
   | "categories"
   | "orders"
-  | "transactions";
+  | "transactions"
+  | "reviews";
 
 const emptyStats: Stats = {
   totalUsers: 0,
@@ -952,12 +114,14 @@ const tabs: {
   { id: "categories", label: "Categories", icon: Folder },
   { id: "orders", label: "Orders", icon: ShoppingCart },
   { id: "transactions", label: "Transactions", icon: CircleDollarSign },
+  { id: "reviews", label: "Reviews", icon: Star },
 ];
 
 function getRows(result: unknown): Row[] {
   if (!result || typeof result !== "object") return [];
 
   const response = result as Record<string, unknown>;
+
   const value =
     response.data ??
     response.users ??
@@ -965,14 +129,18 @@ function getRows(result: unknown): Row[] {
     response.sellers ??
     response.orders ??
     response.categories ??
-    response.transactions;
+    response.transactions ??
+    response.reviews;
 
   if (Array.isArray(value)) return value as Row[];
 
   if (value && typeof value === "object") {
     const nested = value as Record<string, unknown>;
+
     if (Array.isArray(nested.items)) return nested.items as Row[];
     if (Array.isArray(nested.results)) return nested.results as Row[];
+    if (Array.isArray(nested.reviews)) return nested.reviews as Row[];
+    if (Array.isArray(nested.transactions)) return nested.transactions as Row[];
   }
 
   return [];
@@ -1084,6 +252,7 @@ function EmptyState({ message }: { message: string }) {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+
   const { data: session, isPending: sessionLoading } =
     authClient.useSession();
 
@@ -1100,6 +269,7 @@ export default function AdminDashboardPage() {
   const [categories, setCategories] = useState<Row[]>([]);
   const [orders, setOrders] = useState<Row[]>([]);
   const [transactions, setTransactions] = useState<Row[]>([]);
+  const [reviews, setReviews] = useState<Row[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1182,8 +352,11 @@ export default function AdminDashboardPage() {
       },
       {
         path: "/api/admin/transactions?page=1&limit=100",
-        action: (result: unknown) =>
-          setTransactions(getRows(result)),
+        action: (result: unknown) => setTransactions(getRows(result)),
+      },
+      {
+        path: "/api/reviews/admin/all",
+        action: (result: unknown) => setReviews(getRows(result)),
       },
     ];
 
@@ -1290,6 +463,26 @@ export default function AdminDashboardPage() {
       status,
     });
 
+  const deleteReview = (review: Row) => {
+    if (!review._id) {
+      setError("Review ID is missing.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        "Are you sure you want to permanently delete this review?",
+      )
+    ) {
+      return;
+    }
+
+    void performAction(
+      `/api/reviews/admin/${review._id}`,
+      "DELETE",
+    );
+  };
+
   const addCategory = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
@@ -1320,7 +513,7 @@ export default function AdminDashboardPage() {
     );
   };
 
-  const query = search.toLowerCase();
+  const query = search.toLowerCase().trim();
 
   const filteredUsers = users.filter(
     (user) =>
@@ -1338,6 +531,7 @@ export default function AdminDashboardPage() {
   const filteredProducts = products.filter(
     (product) =>
       (product.name || "").toLowerCase().includes(query) ||
+      (product.title || "").toLowerCase().includes(query) ||
       (product.category || "").toLowerCase().includes(query),
   );
 
@@ -1345,6 +539,14 @@ export default function AdminDashboardPage() {
     (order) =>
       (order.productName || "").toLowerCase().includes(query) ||
       order._id.toLowerCase().includes(query),
+  );
+
+  const filteredReviews = reviews.filter(
+    (review) =>
+      (review.productName || "").toLowerCase().includes(query) ||
+      (review.buyerName || "").toLowerCase().includes(query) ||
+      (review.comment || "").toLowerCase().includes(query) ||
+      (review.orderId || "").toLowerCase().includes(query),
   );
 
   if (
@@ -2064,6 +1266,95 @@ export default function AdminDashboardPage() {
 
               {transactions.length === 0 && (
                 <EmptyState message="No transactions found." />
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Reviews Management */}
+        {activeTab === "reviews" && (
+          <section>
+            <SectionHeader
+              title="Review Management"
+              description="Monitor customer feedback and manage product reviews."
+              count={reviews.length}
+            />
+
+            <SearchInput value={search} onChange={setSearch} />
+
+            <div className="mt-5 space-y-4">
+              {filteredReviews.map((review) => (
+                <div
+                  key={review._id}
+                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-bold text-slate-900">
+                          {review.productName || "Product Review"}
+                        </h3>
+
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                          {review.rating || 0}/5 Rating
+                        </span>
+                      </div>
+
+                      <div
+                        className="mt-2 flex items-center gap-1"
+                        aria-label={`${review.rating || 0} out of 5 stars`}
+                      >
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            size={17}
+                            className={
+                              star <= (review.rating || 0)
+                                ? "fill-amber-400 text-amber-400"
+                                : "text-slate-300"
+                            }
+                          />
+                        ))}
+                      </div>
+
+                      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+                        {review.comment || "No written comment."}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+                        <span>
+                          Buyer: {review.buyerName || "Unknown Buyer"}
+                        </span>
+
+                        <span>
+                          Submitted: {formatDate(review.createdAt)}
+                        </span>
+
+                        {review.orderId && (
+                          <span>
+                            Order: {review.orderId.slice(-8)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => deleteReview(review)}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2 size={16} />
+                      Delete Review
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {filteredReviews.length === 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white">
+                  <EmptyState message="No reviews found." />
+                </div>
               )}
             </div>
           </section>
