@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import {
   Search,
   SlidersHorizontal,
@@ -20,12 +21,12 @@ import type { Product } from "@/constants/products";
 const categories = [
   "All Categories",
   "Electronics",
-  "Mobile Phones",
   "Fashion",
   "Home & Living",
   "Vehicles",
+  "Sports & Outdoors",
   "Books",
-  "Sports",
+  "Others",
 ];
 
 const conditions = ["All Conditions", "New", "Used"];
@@ -55,10 +56,14 @@ const initialPagination: Pagination = {
   hasPreviousPage: false,
 };
 
-export default function ProductsPage() {
+function ProductsContent({
+  initialCategory,
+}: {
+  initialCategory: string;
+}) {
   const [marketplaceProducts, setMarketplaceProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All Categories");
+  const [category, setCategory] = useState(initialCategory);
   const [condition, setCondition] = useState("All Conditions");
   const [location, setLocation] = useState("");
   const [sort, setSort] = useState("newest");
@@ -88,16 +93,29 @@ export default function ProductsPage() {
           sort,
         });
 
-        if (search.trim()) params.set("search", search.trim());
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
         if (category !== "All Categories") {
           params.set("category", category);
         }
+
         if (condition !== "All Conditions") {
           params.set("condition", condition);
         }
-        if (location.trim()) params.set("location", location.trim());
-        if (minPrice !== "") params.set("minPrice", minPrice);
-        if (maxPrice !== "") params.set("maxPrice", maxPrice);
+
+        if (location.trim()) {
+          params.set("location", location.trim());
+        }
+
+        if (minPrice !== "") {
+          params.set("minPrice", minPrice);
+        }
+
+        if (maxPrice !== "") {
+          params.set("maxPrice", maxPrice);
+        }
 
         const response = await fetch(
           `${process.env.NEXT_PUBLIC_API_URL}/api/products?${params.toString()}`,
@@ -127,9 +145,12 @@ export default function ProductsPage() {
             ? fetchError.message
             : "Failed to load products.",
         );
+
         setMarketplaceProducts([]);
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
@@ -139,7 +160,17 @@ export default function ProductsPage() {
       isMounted = false;
       clearTimeout(timeout);
     };
- }, [search, category, condition, location, minPrice, maxPrice, sort, page, retry]);
+  }, [
+    search,
+    category,
+    condition,
+    location,
+    minPrice,
+    maxPrice,
+    sort,
+    page,
+    retry,
+  ]);
 
   // Fetch wishlist
   useEffect(() => {
@@ -180,6 +211,7 @@ export default function ProductsPage() {
 
   const toggleFavorite = async (id: string | number) => {
     const productId = String(id);
+
     const isFavorite = favorites.some(
       (item) => String(item) === productId,
     );
@@ -206,6 +238,7 @@ export default function ProductsPage() {
       );
     } catch (favoriteError) {
       console.error("Wishlist update failed:", favoriteError);
+
       alert(
         favoriteError instanceof Error
           ? favoriteError.message
@@ -463,9 +496,11 @@ export default function ProductsPage() {
             <h3 className="text-lg font-bold text-slate-800">
               Could not load products
             </h3>
+
             <p className="mt-2 text-sm text-slate-500">{error}</p>
+
             <button
-             onClick={() => setRetry((current) => current + 1)}
+              onClick={() => setRetry((current) => current + 1)}
               className="mt-5 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
             >
               Retry
@@ -558,7 +593,9 @@ export default function ProductsPage() {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  onClick={() =>
+                    setPage((current) => Math.max(1, current - 1))
+                  }
                   disabled={!pagination.hasPreviousPage}
                   className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -607,5 +644,36 @@ export default function ProductsPage() {
         )}
       </section>
     </main>
+  );
+}
+
+function ProductsPageContent() {
+  const searchParams = useSearchParams();
+  const requestedCategory = searchParams.get("category");
+
+  const initialCategory =
+    requestedCategory && categories.includes(requestedCategory)
+      ? requestedCategory
+      : "All Categories";
+
+  return (
+    <ProductsContent
+      key={requestedCategory ?? "all"}
+      initialCategory={initialCategory}
+    />
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          Loading products...
+        </div>
+      }
+    >
+      <ProductsPageContent />
+    </Suspense>
   );
 }
