@@ -17,6 +17,8 @@ import {
   CreditCard,
   Loader2,
   ShieldCheck,
+  Star,
+  Send,
 } from "lucide-react";
 
 type OrderStatus =
@@ -56,7 +58,22 @@ interface Order {
   updatedAt: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+interface Review {
+  _id: string;
+  orderId: string;
+  productId: string;
+  productName: string;
+  productImage: string;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 function OrderDetailsContent() {
   const params = useParams<{ id: string }>();
@@ -66,6 +83,14 @@ function OrderDetailsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deliveryLoading, setDeliveryLoading] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+
+  // Review states
+  const [review, setReview] = useState<Review | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -94,6 +119,36 @@ function OrderDetailsContent() {
     }
   }, [orderId]);
 
+  const fetchReview = useCallback(async () => {
+    setReviewLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/reviews/order/${orderId}`,
+        {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load review.");
+      }
+
+      setReview(result.data || null);
+    } catch (err) {
+      setReview(null);
+      toast.error(
+        err instanceof Error ? err.message : "Unable to load review.",
+      );
+    } finally {
+      setReviewLoading(false);
+    }
+  }, [orderId]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchOrder();
@@ -101,6 +156,18 @@ function OrderDetailsContent() {
 
     return () => window.clearTimeout(timer);
   }, [fetchOrder]);
+
+  useEffect(() => {
+  if (order?.status !== "delivered" || order.paymentStatus !== "paid") {
+    return;
+  }
+
+  const timer = window.setTimeout(() => {
+    void fetchReview();
+  }, 0);
+
+  return () => window.clearTimeout(timer);
+}, [order?.status, order?.paymentStatus, fetchReview]);
 
   const markAsDelivered = async () => {
     if (!order || deliveryLoading) return;
@@ -136,6 +203,105 @@ function OrderDetailsContent() {
       );
     } finally {
       setDeliveryLoading(false);
+    }
+  };
+
+  const retryPayment = async () => {
+    if (!order || paymentLoading) return;
+
+    setPaymentLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/payments/checkout`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId: order._id,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to start payment.");
+      }
+
+      const checkoutUrl = result.data?.url;
+
+      if (!checkoutUrl) {
+        throw new Error("Stripe Checkout URL was not returned.");
+      }
+
+      window.location.assign(checkoutUrl);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Payment could not start.",
+      );
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!order || reviewSubmitting || review) return;
+
+    if (order.status !== "delivered" || order.paymentStatus !== "paid") {
+      toast.error("Only delivered and paid orders can be reviewed.");
+      return;
+    }
+
+    const trimmedComment = comment.trim();
+
+    if (trimmedComment.length < 5) {
+      toast.error("Please write at least 5 characters in your review.");
+      return;
+    }
+
+    if (trimmedComment.length > 1000) {
+      toast.error("Review cannot exceed 1000 characters.");
+      return;
+    }
+
+    setReviewSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/reviews`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId: order._id,
+          rating,
+          comment: trimmedComment,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to submit review.");
+      }
+
+      toast.success("Your review has been submitted successfully.");
+      setComment("");
+      setRating(5);
+
+      await fetchReview();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Something went wrong.",
+      );
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
@@ -470,9 +636,38 @@ function OrderDetailsContent() {
           </div>
         </div>
 
+        {/* Order Actions */}
         <section className="mt-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-          {order.status === "shipped" &&
-          order.paymentStatus === "paid" ? (
+          {order.status === "pending" &&
+          ["unpaid", "failed", "pending"].includes(order.paymentStatus) ? (
+            <>
+              <h2 className="font-bold text-slate-900">
+                Complete Your Payment
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Your order is waiting for payment. Continue to Stripe Checkout
+                to complete your payment.
+              </p>
+
+              <button
+                onClick={retryPayment}
+                disabled={paymentLoading}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {paymentLoading ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <CreditCard size={18} />
+                )}
+
+                {paymentLoading
+                  ? "Redirecting..."
+                  : "Pay Now / Retry Payment"}
+              </button>
+            </>
+          ) : order.status === "shipped" &&
+            order.paymentStatus === "paid" ? (
             <>
               <h2 className="font-bold text-slate-900">
                 Have you received your product?
@@ -500,18 +695,175 @@ function OrderDetailsContent() {
             </>
           ) : order.status === "delivered" ? (
             <>
-              <h2 className="font-bold text-emerald-700">
-                Product Delivered Successfully
-              </h2>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="text-emerald-600" size={21} />
+                <h2 className="font-bold text-emerald-700">
+                  Product Delivered Successfully
+                </h2>
+              </div>
 
               <p className="mt-1 text-sm text-slate-500">
-                Your delivery is confirmed. Review functionality will be
-                available in the Reviews section.
+                Your delivery is confirmed.
               </p>
+
+              {order.paymentStatus === "paid" && (
+                <div className="mt-6 border-t border-slate-100 pt-5">
+                  <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                    <Star className="text-amber-500" size={21} />
+                    Product Review
+                  </h3>
+
+                  {reviewLoading ? (
+                    <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+                      <Loader2 size={18} className="animate-spin" />
+                      Checking your review...
+                    </div>
+                  ) : review ? (
+                    <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-bold text-emerald-800">
+                            Your review has been submitted
+                          </p>
+
+                          <div className="mt-2 flex items-center gap-1">
+                            {Array.from({ length: 5 }).map((_, index) => (
+                              <Star
+                                key={index}
+                                size={19}
+                                className={
+                                  index < review.rating
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-slate-300"
+                                }
+                              />
+                            ))}
+
+                            <span className="ml-2 text-sm font-semibold text-slate-700">
+                              {review.rating}/5
+                            </span>
+                          </div>
+                        </div>
+
+                        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">
+                          Reviewed
+                        </span>
+                      </div>
+
+                      <p className="mt-4 text-sm leading-6 text-slate-700">
+                        {review.comment}
+                      </p>
+
+                      <p className="mt-3 text-xs text-slate-500">
+                        Submitted on{" "}
+                        {new Date(review.createdAt).toLocaleDateString(
+                          "en-BD",
+                          {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          },
+                        )}
+                      </p>
+
+                      <Link
+                        href="/dashboard/reviews"
+                        className="mt-4 inline-flex items-center text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+                      >
+                        View My Reviews →
+                      </Link>
+                    </div>
+                  ) : (
+                    <form onSubmit={submitReview} className="mt-4 space-y-5">
+                      <div>
+                        <p className="mb-3 text-sm font-semibold text-slate-700">
+                          Rate your experience
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                          {Array.from({ length: 5 }).map((_, index) => {
+                            const value = index + 1;
+
+                            return (
+                              <button
+                                key={value}
+                                type="button"
+                                onClick={() => setRating(value)}
+                                aria-label={`Rate ${value} out of 5`}
+                                className="rounded-md p-1 transition hover:scale-110"
+                              >
+                                <Star
+                                  size={30}
+                                  className={
+                                    value <= rating
+                                      ? "fill-amber-400 text-amber-400"
+                                      : "text-slate-300"
+                                  }
+                                />
+                              </button>
+                            );
+                          })}
+
+                          <span className="ml-2 text-sm font-semibold text-slate-600">
+                            {rating}/5
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="review-comment"
+                          className="mb-2 block text-sm font-semibold text-slate-700"
+                        >
+                          Write your review
+                        </label>
+
+                        <textarea
+                          id="review-comment"
+                          value={comment}
+                          onChange={(event) => setComment(event.target.value)}
+                          placeholder="Share your experience with this product..."
+                          rows={4}
+                          minLength={5}
+                          maxLength={1000}
+                          required
+                          className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                        />
+
+                        <p className="mt-1 text-right text-xs text-slate-400">
+                          {comment.length}/1000 characters
+                        </p>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={
+                          reviewSubmitting || comment.trim().length < 5
+                        }
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                      >
+                        {reviewSubmitting ? (
+                          <Loader2 size={18} className="animate-spin" />
+                        ) : (
+                          <Send size={17} />
+                        )}
+
+                        {reviewSubmitting
+                          ? "Submitting Review..."
+                          : "Submit Review"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
             </>
           ) : order.status === "cancelled" ? (
             <p className="font-semibold text-red-600">
               This order has been cancelled.
+            </p>
+          ) : order.status === "refunded" ? (
+            <p className="font-semibold text-slate-600">
+              This order has been refunded.
             </p>
           ) : (
             <p className="text-sm text-slate-500">
