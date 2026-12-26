@@ -1,6 +1,7 @@
 
 export interface Product {
-  id: number;
+  id: string | number;
+  _id?: string;
   name: string;
   price: number;
   oldPrice: number;
@@ -9,6 +10,11 @@ export interface Product {
   location: string;
   image: string;
   description: string;
+  sellerId?: string;
+  status?: "pending" | "approved" | "rejected";
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const products: Product[] = [
