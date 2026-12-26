@@ -10,6 +10,7 @@ import {
   X,
   LogOut,
   ChevronDown,
+  LayoutDashboard,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
@@ -28,6 +29,14 @@ export default function Navbar() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const user = session?.user;
+  const role = user?.role || "user";
+
+  const dashboard =
+    role === "admin"
+      ? { label: "Admin Dashboard", href: "/admin/dashboard" }
+      : role === "seller"
+        ? { label: "Seller Dashboard", href: "/seller/dashboard" }
+        : { label: "My Dashboard", href: "/dashboard" };
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -83,6 +92,7 @@ export default function Navbar() {
               <div className="relative">
                 <button
                   onClick={() => setIsProfileOpen(!isProfileOpen)}
+                  aria-expanded={isProfileOpen}
                   className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 transition hover:bg-slate-50"
                 >
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700">
@@ -94,7 +104,7 @@ export default function Navbar() {
                       {user.name}
                     </p>
                     <p className="text-xs capitalize text-slate-500">
-                      {user.role || "user"}
+                      {role}
                     </p>
                   </div>
 
@@ -111,14 +121,23 @@ export default function Navbar() {
                         {user.email}
                       </p>
                       <span className="mt-2 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold capitalize text-emerald-700">
-                        {user.role || "user"}
+                        {role}
                       </span>
                     </div>
+
+                    <Link
+                      href={dashboard.href}
+                      onClick={() => setIsProfileOpen(false)}
+                      className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                    >
+                      <LayoutDashboard size={17} />
+                      {dashboard.label}
+                    </Link>
 
                     <button
                       onClick={handleLogout}
                       disabled={isLoggingOut}
-                      className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                     >
                       <LogOut size={17} />
                       {isLoggingOut ? "Logging out..." : "Logout"}
@@ -186,10 +205,19 @@ export default function Navbar() {
                           {user.email}
                         </p>
                         <p className="text-xs capitalize text-emerald-700">
-                          {user.role || "user"}
+                          {role}
                         </p>
                       </div>
                     </div>
+
+                    <Link
+                      href={dashboard.href}
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white transition hover:bg-emerald-700"
+                    >
+                      <LayoutDashboard size={18} />
+                      {dashboard.label}
+                    </Link>
 
                     <button
                       onClick={handleLogout}
