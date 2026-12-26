@@ -33,6 +33,17 @@ interface Review {
   _id: string;
 }
 
+interface WishlistProduct {
+  _id: string;
+}
+
+interface WishlistResponse {
+  success: boolean;
+  data?: WishlistProduct[];
+  count?: number;
+  message?: string;
+}
+
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -43,6 +54,7 @@ export default function BuyerDashboard() {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviewCount, setReviewCount] = useState(0);
+  const [wishlistCount, setWishlistCount] = useState(0);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState("");
 
@@ -51,12 +63,20 @@ export default function BuyerDashboard() {
     setDataError("");
 
     try {
-      const [ordersResponse, reviewsResponse] = await Promise.allSettled([
+      const [
+        ordersResponse,
+        reviewsResponse,
+        wishlistResponse,
+      ] = await Promise.allSettled([
         fetch(`${API_URL}/api/orders/my-orders`, {
           credentials: "include",
           cache: "no-store",
         }),
         fetch(`${API_URL}/api/reviews/my-reviews`, {
+          credentials: "include",
+          cache: "no-store",
+        }),
+        fetch(`${API_URL}/api/wishlist`, {
           credentials: "include",
           cache: "no-store",
         }),
@@ -98,6 +118,28 @@ export default function BuyerDashboard() {
         hasError = true;
       }
 
+      // Load wishlist
+      if (wishlistResponse.status === "fulfilled") {
+        const response = wishlistResponse.value;
+        const result =
+          (await response.json()) as WishlistResponse;
+
+        if (response.ok && result.success) {
+          const count =
+            typeof result.count === "number"
+              ? result.count
+              : Array.isArray(result.data)
+                ? result.data.length
+                : 0;
+
+          setWishlistCount(count);
+        } else {
+          hasError = true;
+        }
+      } else {
+        hasError = true;
+      }
+
       if (hasError) {
         setDataError(
           "Some dashboard information could not be loaded. Please refresh.",
@@ -105,7 +147,9 @@ export default function BuyerDashboard() {
       }
     } catch (error) {
       console.error("Dashboard data loading failed:", error);
-      setDataError("Unable to load dashboard information. Please try again.");
+      setDataError(
+        "Unable to load dashboard information. Please try again.",
+      );
     } finally {
       setDataLoading(false);
     }
@@ -156,7 +200,7 @@ export default function BuyerDashboard() {
     },
     {
       title: "Wishlist Items",
-      value: 0,
+      value: wishlistCount,
       description: "Products you saved",
       icon: Heart,
       color: "bg-rose-50 text-rose-600",
@@ -217,7 +261,9 @@ export default function BuyerDashboard() {
                 {user.name}
               </h2>
 
-              <p className="mt-1 text-sm text-slate-500">{user.email}</p>
+              <p className="mt-1 text-sm text-slate-500">
+                {user.email}
+              </p>
 
               <span className="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                 Buyer Account
@@ -261,7 +307,9 @@ export default function BuyerDashboard() {
 
           {dataError && (
             <div className="mb-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-amber-800">{dataError}</p>
+              <p className="text-sm text-amber-800">
+                {dataError}
+              </p>
 
               <button
                 type="button"
